@@ -2,7 +2,7 @@
 
 The spec (`VyapaarVaani_v2_offline.md`, section 20) is the source of truth. This file lists every place where the code differs from it, and why. These files are byte-for-byte the same as the spec:
 
-- `app/parser.py`, `app/report.py`
+- `app/report.py`
 - `frontend/src/offline.js`, `store.js`, `api.js`, `speech.js`, `audio.js`, `router.js`
 - `frontend/src/assistant/*`
 - `frontend/package.json`, `vite.config.js`
@@ -27,6 +27,7 @@ The spec (`VyapaarVaani_v2_offline.md`, section 20) is the source of truth. This
 | Reorder treats negative stock as an empty shelf | `extras.reorder` | Stops "−2.8 din ka bacha" showing up when more was sold than recorded. |
 | Recent entries carry the item's `unit` | `/api/state` query | The UI shows "4 kg Aloo" instead of "4 Aloo". |
 | The statement page is restyled to match the app and has a Print button. "Customer confirmed" shows `haan` instead of a tick glyph | `extras.statement_html`, `PAGE_CSS` | Same look as the app. The tick glyph read as an emoji. |
+| The parser transliterates Devanagari words and matches names on a phonetic key; known Hindi words are replaced only as whole words | `app/parser.py` (`transliterate`, `phonetic`, `tokenize`, `best_match`) | Seen while testing: the browser's hi-IN recogniser returned "शर्मा जी की 500 उधारी", and a new customer called "Ji" was created because names stayed in Devanagari. Replacing substrings also broke names such as "दिनेश" (it contains "ने"). |
 | Dependencies pinned to tested versions | `requirements.txt` | Docker builds are reproducible. The spec had `>=` only. |
 
 ## Docker
@@ -65,6 +66,7 @@ The logic modules are unchanged (see the list at the top). Changes are to the UI
 ## Tests added
 
 - `tests/test_hardening.py`: 13 tests, one for each backend change above.
+- `tests/test_devanagari.py`: 5 tests, for Hindi in Devanagari.
 - `frontend/src/ui.test.js`: 4 tests.
 
-Totals: 46 backend and 22 front-end tests.
+Totals: 51 backend and 22 front-end tests.

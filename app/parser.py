@@ -49,10 +49,62 @@ def norm(s):
     return re.sub(r"[^a-z0-9]", "", s.lower())
 
 
+# Devanagari to Roman letters, so names spoken in Hindi ("शर्मा जी", "रमेश") still match the shop's
+# customers and items. The browser's hi-IN recogniser and Wispr Flow can both return Devanagari.
+_VOWELS = {"अ": "a", "आ": "aa", "इ": "i", "ई": "ii", "उ": "u", "ऊ": "uu", "ऋ": "ri", "ए": "e", "ऐ": "ai",
+           "ओ": "o", "औ": "au", "ऑ": "o"}
+_MATRAS = {"ा": "aa", "ि": "i", "ी": "ii", "ु": "u", "ू": "uu", "ृ": "ri", "े": "e", "ै": "ai", "ो": "o",
+           "ौ": "au", "ॉ": "o"}
+_CONSONANTS = {"क": "k", "ख": "kh", "ग": "g", "घ": "gh", "ङ": "n", "च": "ch", "छ": "chh", "ज": "j", "झ": "jh",
+               "ञ": "n", "ट": "t", "ठ": "th", "ड": "d", "ढ": "dh", "ण": "n", "त": "t", "थ": "th", "द": "d",
+               "ध": "dh", "न": "n", "प": "p", "फ": "ph", "ब": "b", "भ": "bh", "म": "m", "य": "y", "र": "r",
+               "ल": "l", "ळ": "l", "व": "v", "श": "sh", "ष": "sh", "स": "s", "ह": "h"}
+_NUKTA = {"ज": "z", "फ": "f", "ड": "r", "ढ": "rh", "क": "q", "ख": "kh", "ग": "g"}
+_MARKS = {"ं": "n", "ँ": "n", "ः": "h"}
+_DEV_WORD = re.compile(r"[\u0900-\u0963\u0970-\u097F]+")  # one Devanagari word (no danda, no digits)
+
+
+def transliterate(word):
+    """Rough Devanagari to Roman: 'शर्मा' -> 'sharmaa', 'रमेश' -> 'ramesh'. Good enough for fuzzy matching."""
+    out, i, n = [], 0, len(word)
+    while i < n:
+        ch = word[i]
+        if ch in _CONSONANTS:
+            base = _CONSONANTS[ch]
+            if i + 1 < n and word[i + 1] == "़":  # nukta: ज़ -> z, फ़ -> f, ड़ -> r
+                base = _NUKTA.get(ch, base)
+                i += 1
+            nxt = word[i + 1] if i + 1 < n else ""
+            if nxt in _MATRAS:
+                out.append(base + _MATRAS[nxt])
+                i += 2
+                continue
+            if nxt == "्":  # virama: no vowel
+                out.append(base)
+                i += 2
+                continue
+            out.append(base + ("a" if nxt else ""))  # inherent 'a', dropped at the end of a word
+        elif ch in _VOWELS:
+            out.append(_VOWELS[ch])
+        elif ch in _MARKS:
+            out.append(_MARKS[ch])
+        i += 1
+    return "".join(out)
+
+
+def phonetic(s):
+    """A spelling-tolerant key: 'aaluu' and 'aloo' both become 'alu', 'geeta' and 'giitaa' become 'gita'."""
+    s = norm(s)
+    for a, b in (("aa", "a"), ("ee", "i"), ("ii", "i"), ("oo", "u"), ("uu", "u"), ("ph", "f"), ("w", "v")):
+        s = s.replace(a, b)
+    return re.sub(r"(.)\1+", r"\1", s)
+
+
 def tokenize(text):
     text = text.translate(str.maketrans("०१२३४५६७८९", "0123456789")).lower()
-    for dev, rom in DEVANAGARI.items():
-        text = text.replace(dev, f" {rom} ")
+    # Whole Devanagari words only: known words map to their Roman form, names are transliterated.
+    # (Replacing substrings broke names: "दिनेश" contains "ने".)
+    text = _DEV_WORD.sub(lambda m: f" {DEVANAGARI.get(m.group(), transliterate(m.group()))} ", text)
     text = text.replace("₹", " rs ").replace(",", "")
     text = re.sub(r"(\d)([a-z])", r"\1 \2", text)
     return re.findall(r"[a-z0-9][a-z0-9\-\.]*|\?", text)
@@ -114,7 +166,9 @@ def best_match(tokens, table, used, cutoff):
             if len(chunk) < 3 or tokens[s] in IGNORE_AS_NAME:
                 continue
             for ident, aliases in table.items():
-                score = max(difflib.SequenceMatcher(None, chunk, norm(a)).ratio() for a in aliases)
+                score = max(max(difflib.SequenceMatcher(None, chunk, norm(a)).ratio(),
+                                difflib.SequenceMatcher(None, phonetic(chunk), phonetic(a)).ratio())
+                            for a in aliases)
                 if score >= cutoff and score > found.get(ident, (0,))[0]:
                     found[ident] = (score, s, s + n)
     if not found:
