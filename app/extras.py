@@ -49,11 +49,12 @@ def reorder(con, days=14, cover_days=7):
             "SELECT COALESCE(SUM(qty),0) FROM txns WHERE voided=0 AND item_id=? AND kind IN ('sale','udhari') AND ts>=?",
             (i["id"], since)).fetchone()[0]
         per_day = sold / days
-        need = max(per_day * cover_days, i["min_stock"]) - i["stock"]
+        on_shelf = max(i["stock"], 0)  # sold more than was recorded: the shelf is empty, not negative
+        need = max(per_day * cover_days, i["min_stock"]) - on_shelf
         if need > 0:
             out.append({"item_id": i["id"], "name": i["name"], "unit": i["unit"], "stock": i["stock"],
                         "per_day": round(per_day, 2), "suggest_qty": math.ceil(need),
-                        "days_left": round(i["stock"] / per_day, 1) if per_day else None})
+                        "days_left": round(on_shelf / per_day, 1) if per_day else None})
     return sorted(out, key=lambda r: (r["days_left"] is None, r["days_left"] or 0))
 
 
@@ -108,7 +109,7 @@ def statement_html(con, customer_id, shop_name):
                          " ORDER BY ts, id", (customer_id,)):
         bal += t["amount"] if t["kind"] == "udhari" else -t["amount"]
         rows.append(f"<tr><td>{html.escape(t['ts'][:10])}</td><td>{html.escape(t['kind'])}</td>"
-                    f"<td class=num>{t['amount']:g}</td><td>{'✓' if t['cust_confirmed'] else ''}</td>"
+                    f"<td class=num>{t['amount']:g}</td><td>{'haan' if t['cust_confirmed'] else ''}</td>"
                     f"<td class=num>{bal:g}</td></tr>")
     return (f"<!doctype html><html lang=hi><head><meta charset=utf-8>"
             f"<meta name=viewport content='width=device-width,initial-scale=1'>"

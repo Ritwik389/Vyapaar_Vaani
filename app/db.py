@@ -88,7 +88,7 @@ def init():
         items = [
             ("Aloo", "kg", 20, 25, 10, None, "batata,potato"),
             ("Pyaaz", "kg", 30, 18, 10, None, "kanda,onion"),
-            ("Maggi", "packet", 14, 8, 12, soon, "noodles"),
+            ("Maggi", "packet", 14, 18, 12, soon, "noodles"),  # 10 sold below, leaving 8
             ("Parle-G", "packet", 5, 40, 20, None, "parle g,biscuit"),
             ("Chawal", "kg", 60, 50, 20, None, "rice"),
             ("Tel", "litre", 150, 6, 8, None, "oil,sarson tel"),

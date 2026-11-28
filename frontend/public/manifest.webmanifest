@@ -1,0 +1,15 @@
+{
+  "name": "VyapaarVaani",
+  "short_name": "VyapaarVaani",
+  "description": "Bolo aur likho: udhari, stock aur hisaab, awaaz se.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#fbf7ee",
+  "theme_color": "#1f2a5a",
+  "lang": "hi",
+  "icons": [
+    { "src": "/static/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/static/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+  ]
+}

@@ -164,13 +164,6 @@ def service_worker():
     return FileResponse("static/sw.js", media_type="text/javascript", headers=NO_CACHE)
 
 
-@app.get("/manifest.webmanifest")
-def manifest():
-    if not os.path.exists("static/manifest.webmanifest"):
-        raise HTTPException(404, "Front end not built")
-    return FileResponse("static/manifest.webmanifest", media_type="application/manifest+json")
-
-
 @app.get("/api/status")
 def status():
     return {"wispr_configured": bool(wispr.api_key()),
@@ -294,7 +287,7 @@ def state():
     con = db.connect()
     items, low, _, expiring = report.stock_flags(con)
     recent = [dict(r) for r in con.execute(
-        "SELECT t.*, c.name AS customer, i.name AS item FROM txns t"
+        "SELECT t.*, c.name AS customer, i.name AS item, i.unit AS unit FROM txns t"
         " LEFT JOIN customers c ON c.id=t.customer_id LEFT JOIN items i ON i.id=t.item_id"
         " ORDER BY t.id DESC LIMIT 25")]
     customers = [{"id": r["id"], "name": r["name"], "aliases": r["aliases"]}
@@ -381,7 +374,7 @@ def customer_page(token: str):
         return confirm_page(f"{head}<h1>Entry cancel ho chuki hai</h1>"
                             f"<p>{name}, ₹{amount} ki yeh udhari dukaan ne cancel kar di hai. Kuch karna nahi hai.</p>")
     if t["cust_confirmed"]:
-        return confirm_page(f"{head}<div class=tick>✓</div><h1>Dhanyavaad {name}</h1>"
+        return confirm_page(f"{head}<div class=tick><svg width=34 height=34 viewBox='0 0 24 24' fill=none stroke=currentColor stroke-width=2.5 stroke-linecap=round stroke-linejoin=round aria-hidden=true><path d='M5 12.5l4.5 4.5L19 7.5'/></svg></div><h1>Dhanyavaad {name}</h1>"
                             f"<p>Aapne ₹{amount} ki udhari confirm kar di hai.</p>")
     return confirm_page(
         f"{head}<h1>{name}, kya yeh sahi hai?</h1><p class=amount>₹{amount}</p>"

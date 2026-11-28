@@ -121,3 +121,20 @@ def test_demo_reset_only_in_demo_mode(monkeypatch):
     assert client.post("/api/demo/reset").json() == {"ok": True}
     names = {c["name"] for c in client.get("/api/state").json()["customers"]}
     assert names == {"Sharma ji", "Ramesh", "Sunita", "Geeta", "Raju"}
+
+
+def test_reorder_never_reports_negative_days_or_stock_on_the_shelf():
+    con = db.connect()
+    con.execute("UPDATE items SET stock=-3 WHERE name='Doodh'")
+    con.commit()
+    con.close()
+    doodh = next(r for r in client.get("/api/reorder").json() if r["name"] == "Doodh")
+    assert doodh["suggest_qty"] >= 15 and (doodh["days_left"] is None or doodh["days_left"] >= 0)
+
+
+def test_demo_seed_has_no_negative_stock():
+    con = db.connect()
+    con.executescript("DROP TABLE txns; DROP TABLE audit; DROP TABLE items; DROP TABLE customers; DROP TABLE settings;")
+    con.close()
+    db.init()
+    assert all(i["stock"] >= 0 for i in client.get("/api/state").json()["items"])
