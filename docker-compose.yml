@@ -1,0 +1,19 @@
+name: vyapaarvaani
+services:
+  vyapaarvaani:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      # All optional. The app starts and shows its main screen without any of these and without a .env file.
+      - WISPR_API_KEY=${WISPR_API_KEY:-}
+      - SHOP_UPI_ID=${SHOP_UPI_ID:-}
+      - SHOP_NAME=${SHOP_NAME:-Demo Kirana}
+      - ASSISTANT_NAME=${ASSISTANT_NAME:-Mitthu}
+      - PUBLIC_URL=${PUBLIC_URL:-}
+      - DEMO_MODE=${DEMO_MODE:-}
+      - TRANSCRIBE_PER_MIN=${TRANSCRIBE_PER_MIN:-30}
+      - TZ=${TZ:-Asia/Kolkata}
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped
