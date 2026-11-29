@@ -45,10 +45,8 @@ Wispr Flow Voice Hackathon · Track: Small Business
 18. [Security and Privacy](#18-security-and-privacy)
 19. [Project Structure](#19-project-structure)
 20. [Design Decisions](#20-design-decisions)
-21. [Hackathon Submission Compliance](#21-hackathon-submission-compliance)
-22. [Demonstration Script](#22-demonstration-script)
-23. [Known Limitations and Roadmap](#23-known-limitations-and-roadmap)
-24. [References](#24-references)
+21. [Known Limitations and Roadmap](#21-known-limitations-and-roadmap)
+22. [References](#22-references)
 
 ---
 
@@ -573,32 +571,7 @@ cd frontend && npm ci && npm test       # 31 front-end tests
 | SQLite and deep links instead of hosted services | The application starts with one command and no paid accounts. |
 | Vue with plain CSS tokens | The interface is motion- and design-led; the voice logic is framework-independent JavaScript. |
 
-## 21. Hackathon Submission Compliance
-
-| Requirement | Status |
-|---|---|
-| Voice-first: end users give input by voice | Wispr Flow tap-to-talk, Mitthu voice navigation, browser-recogniser fallback |
-| Runs with `docker compose up` | Verified from a clean clone |
-| Starts and shows its main screen without `.env` or real keys | Verified; placeholder values are treated as unset |
-| `.env.example` lists every environment variable with placeholders | [`.env.example`](.env.example) |
-| No real keys committed | `.env` is git-ignored |
-| Public repository | This repository |
-| Public deployed URL | See [Deployment](#16-deployment) |
-| Demonstration video (≤ 3 minutes) | Script in [Section 22](#22-demonstration-script) |
-
-## 22. Demonstration Script
-
-| Time | Action |
-|---|---|
-| 0:00 | Introduce the problem; show the ledger with dues ordered by age. |
-| 0:15 | Tap the microphone: *"Sharma ji ka 500 udhari."* Confirm with **Haan**, send the WhatsApp message, open the customer page and tap **Haan, sahi hai**; the tick appears in the owner's view. |
-| 0:50 | *"50 Parle-G aaye"*, *"do Maggi becha"*: show stock change and the low-stock flag. *"Ramesh ne 100 rupaye diye"*: dues settle oldest first. |
-| 1:20 | *"Raju ka 5000 udhari"*: the credit caution is read aloud; answer **Nahi**. |
-| 1:35 | Disable Wi-Fi (requires a Wispr Flow key; the server keeps running locally). Speak an entry; it is saved. Re-enable Wi-Fi; the entry is read back with its spoken time. Play **Apni awaaz suno**, confirm, and show the offline record in the audit trail. |
-| 2:15 | Switch on Mitthu: *"Mitthu, stock kholo"*, *"Mitthu, Raju ka khata kholo"*, *"Mitthu, hisaab sunao"*, *"Mitthu, so jao"*. |
-| 2:45 | Cancel a wrong entry; show it in the audit trail with stock restored. Close with the pitch line. |
-
-## 23. Known Limitations and Roadmap
+## 21. Known Limitations and Roadmap
 
 **Known limitations**
 - The Wispr Flow response field names (`text`, `detected_language`) follow the documentation and should be confirmed with a live call.
@@ -616,7 +589,7 @@ cd frontend && npm ci && npm test       # 31 front-end tests
 4. Optional on-device speech fallback layered on top of the offline queue.
 5. Price-list scanning, GST-ready invoices, and customer voice-note orders on WhatsApp.
 
-## 24. References
+## 22. References
 
 1. Ministry of Statistics and Programme Implementation (MoSPI). *Quarterly Bulletin of Unincorporated Sector Enterprises (QBUSE)*, April–June 2026 press note.
 2. Flourish Ventures. Corner-shop study of 200 kirana owners and 198 customers, reported 27 September 2022 (ANI/PNN, *Economic Times*).
