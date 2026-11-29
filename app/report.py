@@ -3,6 +3,7 @@ import datetime as dt
 import json
 
 from . import db
+from .i18n import DEFAULT, Many, Money, Name, both
 
 
 def ledger(con):
@@ -63,7 +64,7 @@ def stock_flags(con):
     return items, low, out, expiring
 
 
-def build(con):
+def build(con, lang=DEFAULT):
     owed = dues(con)
     open_by, collected = ledger(con)
     outstanding = sum(d["due"] for d in owed)
@@ -92,12 +93,15 @@ def build(con):
         "top_selling": top_selling(con), "baseline": baseline,
         "change": {k: now_vals[k] - baseline[k] for k in now_vals},
     }
-    parts = [f"Aaj ka hisaab. Kul baaki {report['outstanding']:g} rupaye, {len(owed)} customers se."]
+    aliases = {r["id"]: r["aliases"] for r in con.execute("SELECT id, aliases FROM customers")}
+    parts = [both(lang, "s_intro", total=Money(report["outstanding"]), total_n=report["outstanding"], n=len(owed))]
     if owed:
-        parts.append(f"Sabse purana baaki {owed[0]['name']} ka, {owed[0]['oldest_days']} din se.")
+        parts.append(both(lang, "s_oldest", who=Name(owed[0]["name"], aliases.get(owed[0]["customer_id"])),
+                          days=owed[0]["oldest_days"]))
     if low:
-        parts.append("Kam stock: " + ", ".join(i["name"] for i in low) + ".")
+        parts.append(both(lang, "s_low", list=Many(Name(i["name"], i["aliases"]) for i in low)))
     if expiring:
-        parts.append("Jaldi expire: " + ", ".join(i["name"] for i in expiring) + ".")
-    report["speak"] = " ".join(parts)
+        parts.append(both(lang, "s_expiring", list=Many(Name(i["name"], i["aliases"]) for i in expiring)))
+    report["speak"] = " ".join(p[0] for p in parts)
+    report["say"] = " ".join(p[1] for p in parts)
     return report

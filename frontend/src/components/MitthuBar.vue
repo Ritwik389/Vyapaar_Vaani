@@ -2,13 +2,13 @@
 import { ref, computed } from 'vue'
 import { store } from '../store.js'
 import { mitthu, arm, disarm, run } from '../assistant/mitthu.js'
+import { t } from '../i18n.js'
 
 const typed = ref('')
 const name = computed(() => store.status.assistant_name || 'Mitthu')
-const label = computed(() => ({ off: `${name.value} so raha hai`, listening: `${name.value} sun raha hai`, awake: 'Boliye…',
-  thinking: 'Samajh raha hoon…', speaking: `${name.value} bol raha hai` }[mitthu.phase]))
+const label = computed(() => t({ off: 'mt_off', listening: 'mt_listening', awake: 'mt_awake', thinking: 'mt_thinking', speaking: 'mt_speaking' }[mitthu.phase], { name: name.value }))
 const firstCustomer = computed(() => store.data.customers[0]?.name || 'Ramesh')
-const COMMANDS = computed(() => ['stock kholo', `${firstCustomer.value} ka khata kholo`, 'hisaab sunao', 'kya mangwana hai?', 'report kholo', 'madad'])
+const COMMANDS = computed(() => t('mt_commands', { c: firstCustomer.value }))
 
 const toggle = () => (mitthu.armed ? disarm() : arm())
 function send(text = typed.value) { if (String(text).trim()) { run(text); typed.value = '' } }
@@ -25,18 +25,17 @@ function send(text = typed.value) { if (String(text).trim()) { run(text); typed.
         </div>
       </div>
       <button class="switch" role="switch" :aria-checked="mitthu.armed" @click="toggle">
-        {{ mitthu.armed ? 'Sulao' : 'Jagao' }}
+        {{ mitthu.armed ? t('mt_sleep') : t('mt_wake') }}
       </button>
     </div>
     <p class="muted small">
-      <template v-if="mitthu.armed">Mic chalu hai. Bolein “{{ name }}, stock kholo”. Band: “{{ name }}, so jao”.</template>
-      <template v-else>Haath bhare hon to jagao. Tab tak mic band rehta hai. Wahi kaam type karke bhi ho jaata hai.</template>
+      {{ mitthu.armed ? t('mt_on_hint', { name }) : t('mt_off_hint') }}
     </p>
     <p v-if="mitthu.message" class="msg" role="status">{{ mitthu.message }}</p>
     <form class="field cmd" @submit.prevent="send()">
-      <label class="sr-only" for="mitthu-cmd">{{ name }} se kahein</label>
-      <input id="mitthu-cmd" name="command" type="text" v-model="typed" :placeholder="`${name} se kahein: stock kholo…`" autocomplete="off" enterkeyhint="send">
-      <button class="btn ghost" type="submit">Kaho</button>
+      <label class="sr-only" for="mitthu-cmd">{{ t('mt_cmd_label', { name }) }}</label>
+      <input id="mitthu-cmd" name="command" type="text" v-model="typed" :placeholder="t('mt_cmd_placeholder', { name })" autocomplete="off" enterkeyhint="send">
+      <button class="btn ghost" type="submit">{{ t('mt_cmd_send') }}</button>
     </form>
     <div class="chips">
       <button v-for="c in COMMANDS" :key="c" class="chip" type="button" @click="send(c)">{{ c }}</button>

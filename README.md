@@ -13,7 +13,8 @@
 ![Vue](https://img.shields.io/badge/Vue-3.5-4FC08D?logo=vuedotjs&logoColor=white)
 ![SQLite](https://img.shields.io/badge/SQLite-embedded-003B57?logo=sqlite&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker_Compose-one_command-2496ED?logo=docker&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-73_passing-15803d)
+![Tests](https://img.shields.io/badge/tests-102_passing-15803d)
+![Languages](https://img.shields.io/badge/languages-11-1f2a5a)
 ![PWA](https://img.shields.io/badge/PWA-works_offline-f59e0b)
 
 Wispr Flow Voice Hackathon · Track: Small Business
@@ -32,27 +33,28 @@ Wispr Flow Voice Hackathon · Track: Small Business
 6. [System Architecture](#6-system-architecture)
 7. [Voice Entry Pipeline](#7-voice-entry-pipeline)
 8. [Mitthu, the Voice Navigator](#8-mitthu-the-voice-navigator)
-9. [Offline-First Design](#9-offline-first-design)
-10. [Data Model](#10-data-model)
-11. [API Reference](#11-api-reference)
-12. [Technology Stack](#12-technology-stack)
-13. [Getting Started](#13-getting-started)
-14. [Configuration](#14-configuration)
-15. [Deployment](#15-deployment)
-16. [Testing and Quality Assurance](#16-testing-and-quality-assurance)
-17. [Security and Privacy](#17-security-and-privacy)
-18. [Project Structure](#18-project-structure)
-19. [Design Decisions](#19-design-decisions)
-20. [Hackathon Submission Compliance](#20-hackathon-submission-compliance)
-21. [Demonstration Script](#21-demonstration-script)
-22. [Known Limitations and Roadmap](#22-known-limitations-and-roadmap)
-23. [References](#23-references)
+9. [Languages and Voice](#9-languages-and-voice)
+10. [Offline-First Design](#10-offline-first-design)
+11. [Data Model](#11-data-model)
+12. [API Reference](#12-api-reference)
+13. [Technology Stack](#13-technology-stack)
+14. [Getting Started](#14-getting-started)
+15. [Configuration](#15-configuration)
+16. [Deployment](#16-deployment)
+17. [Testing and Quality Assurance](#17-testing-and-quality-assurance)
+18. [Security and Privacy](#18-security-and-privacy)
+19. [Project Structure](#19-project-structure)
+20. [Design Decisions](#20-design-decisions)
+21. [Hackathon Submission Compliance](#21-hackathon-submission-compliance)
+22. [Demonstration Script](#22-demonstration-script)
+23. [Known Limitations and Roadmap](#23-known-limitations-and-roadmap)
+24. [References](#24-references)
 
 ---
 
 ## 1. Overview
 
-VyapaarVaani ("the voice of business") lets a shop owner keep books by speaking, in Hindi, English or a mix of the two. The owner says *"Sharma ji ka 500 udhari"*, *"50 Parle-G aaye"* or *"Ramesh ne 100 rupaye diye"*. The application:
+VyapaarVaani ("the voice of business") lets a shop owner keep books by speaking, in **Hinglish, Hindi, English or one of eight further Indian languages** (Marathi, Gujarati, Bengali, Punjabi, Tamil, Telugu, Kannada and Malayalam). The whole application, including the screens, the voice that reads entries back and the words it understands, follows the language the owner chooses. The owner says *"Sharma ji ka 500 udhari"*, *"50 Parle-G aaye"* or *"Ramesh ne 100 rupaye diye"*. The application:
 
 1. transcribes the speech with the **Wispr Flow Voice API**, using the shop's own customer and item names as dictionary hints;
 2. turns the transcript into a structured entry with a deterministic, rule-based Hinglish parser;
@@ -100,6 +102,7 @@ VyapaarVaani is designed around one principle: **speech is the input, but nothin
 | **Audit trail** | Append-only log of additions, cancellations, customer confirmations and offline entries. Entries are voided, never deleted, and a void reverses the stock effect. |
 | **Mitthu navigator** | Off by default, wakes only on its name, navigates screens, reads summaries, answers questions; also usable through a typed command box. |
 | **Offline operation** | Recordings queued in IndexedDB with the time they were spoken, transcribed on reconnect, read back with that time and saved with it; installable PWA that opens without a network. |
+| **Languages** | Eleven languages selectable from the header and on first visit: on-screen text, speech recognition locale, Wispr Flow language hints, spoken replies in a voice chosen for the language, and the parser's vocabulary. Hindi replies are spoken from Devanagari text for correct pronunciation. |
 | **Reporting** | Outstanding total, dues over 30 days, average days to collect, customer confirmation rate, UPI share, cancellations, top-selling items and change against a stored baseline. |
 | **Deployment readiness** | Starts with no keys; `$PORT`-aware image; health check; proxy-aware HTTPS links; rate limiting; optional demo-reset mode. |
 
@@ -116,6 +119,16 @@ The interface uses a "warm kirana" visual language: a cream ground, deep indigo 
 | ![Stock screen: reorder suggestions and stock against minimum](docs/screenshots/desktop-stock.jpg) | ![Report screen: outstanding dues, change against baseline, collection metrics](docs/screenshots/desktop-report.jpg) |
 | **Customer profile and trust score** | **Audit trail** |
 | ![Customer screen: dues, trust score ring with reasons, reminder and statement](docs/screenshots/desktop-customer.jpg) | ![Audit screen: timeline of every change with actor](docs/screenshots/desktop-audit.jpg) |
+
+### Languages
+
+| First-run language chooser | Hindi (Devanagari throughout) |
+|---|---|
+| ![Language chooser with eleven languages, beta tags and voice availability](docs/screenshots/desktop-language-picker.jpg) | ![The application in Hindi, with a read-back and credit caution in Devanagari](docs/screenshots/desktop-hindi.jpg) |
+
+| Chooser on a phone | Tamil (beta) | English report |
+|---|---|---|
+| ![Language chooser on a phone](docs/screenshots/phone-language-picker.jpg) | ![The application in Tamil answering a dues question](docs/screenshots/phone-tamil.jpg) | ![Report screen in English](docs/screenshots/phone-english-report.jpg) |
 
 ### Mobile
 
@@ -252,7 +265,39 @@ stateDiagram-v2
 - Mitthu mutes itself while speaking, so its own voice cannot wake it.
 - Mitthu does not run offline, and its audio is never queued. The one exception is an explicit "likho" dictation.
 
-## 9. Offline-First Design
+## 9. Languages and Voice
+
+The owner chooses a language on first visit or from the header chip, and the choice is remembered on the device. It controls five things at once:
+
+| Layer | What changes |
+|---|---|
+| Screen | Every label, button, hint, empty state and example chip (`frontend/src/locales/*.js`) |
+| Listening | The browser recogniser's locale (`hi-IN`, `ta-IN`, …) and the language hints sent to Wispr Flow |
+| Understanding | The parser adds that language's words for credit, payment, sale, stock arrival, questions, numbers, units and currency (`app/parser.py`) |
+| Replies | Read-backs, answers, clarifying questions, cautions, summaries, trust reasons and WhatsApp messages (`app/i18n.py`) |
+| Voice | A voice is selected explicitly for the language (a Google voice first, then an on-device one). If the device has none, the chooser marks the language "no voice" and the app says so |
+
+| Language | Code | Status |
+|---|---|---|
+| Hinglish (Roman letters) | `hinglish` | Complete; shown in Roman letters, **spoken from Hindi Devanagari text** |
+| हिन्दी Hindi | `hi` | Complete |
+| English | `en` | Complete |
+| मराठी Marathi, ગુજરાતી Gujarati, বাংলা Bengali, ਪੰਜਾਬੀ Punjabi | `mr`, `gu`, `bn`, `pa` | Beta |
+| தமிழ் Tamil, తెలుగు Telugu, ಕನ್ನಡ Kannada, മലയാളം Malayalam | `ta`, `te`, `kn`, `ml` | Beta |
+
+**Correct Hindi pronunciation.** A Hindi voice reading Roman Hinglish ("Sahi hai?") sounds wrong, and Chrome otherwise falls back to an English voice. Every reply therefore carries two forms:
+- `text`, shown on screen in the chosen language;
+- `say`, spoken in the voice's language.
+
+For Hinglish, `say` is rendered from the Hindi templates. Customer and item names are written in Devanagari, using the shop's Devanagari alias where one exists and a Roman-to-Devanagari transliteration otherwise. So *"Sharma ji, ₹500 udhari. Sahi hai?"* is spoken as *"शर्मा जी, 500 रुपये उधारी। सही है?"*.
+
+**One parser for many scripts.** The Unicode blocks of the main Indic scripts share one layout, so every script is first shifted to Devanagari and then romanised (`app/indic.py`). This lets "ரமேஷுக்கு" (Tamil) or "રમેશ" (Gujarati) match a customer named *Ramesh*. Names with case endings ("-ukku", "-ne") match by prefix, and Tamil matching ignores voicing (க is both *k* and *g*).
+
+A language's words are added only when that language is selected, so a word that means credit in Bengali (*baki*) never changes how a Hinglish question is read. The same romanisation is ported to JavaScript for Mitthu's wake name and commands, and a test checks that both implementations agree.
+
+**Beta languages.** The eight beta languages were translated without a native speaker's review. Every one of their example sentences is checked automatically against the parser. Have a native speaker review the wording before using them in front of users.
+
+## 10. Offline-First Design
 
 Offline operation follows a **record now, transcribe later** model. Wispr Flow remains the only speech-to-text engine.
 
@@ -276,7 +321,7 @@ stateDiagram-v2
 - Saved entries keep the time they were spoken, so dues ageing stays correct. The audit log records both the spoken and the confirmed time.
 - The **service worker** caches the application shell, and the app keeps a snapshot of the last data, so the installed app opens and remains usable with no network. When the server itself is unreachable, typed entries are queued as well.
 
-## 10. Data Model
+## 11. Data Model
 
 ```mermaid
 erDiagram
@@ -330,35 +375,36 @@ erDiagram
 
 Trust scores, reorder suggestions, reminders and statements are computed from these tables on request; nothing additional is stored.
 
-## 11. API Reference
+## 12. API Reference
 
 | Method | Endpoint | Purpose |
 |---|---|---|
 | `GET` | `/api/status` | Whether the voice key and UPI id are configured, shop name, assistant name, demo mode |
 | `POST` | `/api/transcribe` | Audio (base64 16 kHz WAV) to text through Wispr Flow. Returns `503 key_not_set`, `503 offline`, `413 too_long` or `429 rate_limited` when applicable |
-| `POST` | `/api/parse` | Text to a draft with read-back and optional credit caution, a clarifying question, or a spoken answer. Optional `spoken_at` for offline entries |
+| `POST` | `/api/parse` | Text to a draft with read-back and optional credit caution, a clarifying question, or a spoken answer. Optional `spoken_at` for offline entries and `lang` (one of the eleven codes) for the reply language. Replies carry `text` and a spoken form `say` |
 | `POST` | `/api/commit` | Saves a confirmed draft, updates stock, writes the audit record, returns the WhatsApp link |
 | `POST` | `/api/cancel` | Discards a draft |
 | `POST` | `/api/void/{id}` | Cancels an entry, reverses its stock effect and logs it |
 | `GET` | `/api/state` | Customers, dues, items, recent entries, stock flags |
 | `GET` | `/api/audit` | Latest 50 audit records |
-| `GET` | `/api/report` | Outstanding, ageing, collection time, confirmation rate, UPI share, stock flags, baseline change, spoken summary |
-| `GET` | `/api/trust/{customer_id}` | Trust score, suggested limit and reasons |
+| `GET` | `/api/report?lang=` | Outstanding, ageing, collection time, confirmation rate, UPI share, stock flags, baseline change, summary (`speak`) and its spoken form (`say`) |
+| `GET` | `/api/trust/{customer_id}?lang=` | Trust score, suggested limit and reasons in the chosen language |
 | `GET` | `/api/reorder` | Items to order with suggested quantity and days of stock left |
-| `GET` | `/api/reminder/{customer_id}` | Pre-filled WhatsApp reminder (404 if nothing is due) |
+| `GET` | `/api/reminder/{customer_id}?lang=` | Pre-filled WhatsApp reminder in the chosen language (404 if nothing is due) |
 | `POST` | `/api/demo/reset` | Reloads the demo shop (only when `DEMO_MODE=1`; otherwise 404) |
 | `GET` | `/statement/{customer_id}` | Printable account statement |
 | `GET` / `POST` | `/c/{token}` | The customer's own confirmation page |
 | `GET` | `/sw.js` | Service worker (served from the root so it can control the app) |
 
-## 12. Technology Stack
+## 13. Technology Stack
 
 | Layer | Technology | Rationale |
 |---|---|---|
 | Speech to text | Wispr Flow Voice API (REST), browser `SpeechRecognition` as a no-key fallback | Hackathon platform; dictionary hints for shop-specific names |
 | Backend | Python 3.12, FastAPI, httpx, Uvicorn | Small, typed, async proxy to the voice API |
 | Storage | SQLite (single file on a mounted volume) | Starts with one command and no external services |
-| Parsing | Rule-based Hinglish parser, `difflib` fuzzy matching, phonetic keys, Devanagari transliteration | Deterministic and auditable; no key and no invented figures |
+| Parsing | Rule-based parser with per-language vocabularies, `difflib` fuzzy matching, phonetic keys, Indic-script transliteration | Deterministic and auditable; no key and no invented figures |
+| Languages | Server reply templates (`app/i18n.py`), front-end message files (`frontend/src/locales`), explicit voice selection | Eleven languages without any translation service at run time |
 | Front end | Vue 3, Vue Router (hash mode), Vite; plain CSS with design tokens | Design-heavy, motion-led interface with minimal dependencies |
 | Offline | IndexedDB queue, hand-written service worker, web app manifest | No additional libraries |
 | Speech output | Browser `speechSynthesis` (hi-IN) | Free and on-device |
@@ -366,7 +412,7 @@ Trust scores, reorder suggestions, reminders and statements are computed from th
 | Packaging | Two-stage Dockerfile (Node build, Python runtime), Docker Compose | One-command start; same image deploys to any container host |
 | Testing | pytest, Vitest, headless Chrome over the DevTools protocol | Backend, front-end logic and full browser flows |
 
-## 13. Getting Started
+## 14. Getting Started
 
 ### Prerequisites
 
@@ -405,7 +451,7 @@ python -m venv .venv && .venv/bin/pip install -r requirements.txt pytest
 cd frontend && npm run dev   # http://localhost:5173
 ```
 
-## 14. Configuration
+## 15. Configuration
 
 All settings are optional and are listed with placeholders in [`.env.example`](.env.example).
 
@@ -422,7 +468,7 @@ All settings are optional and are listed with placeholders in [`.env.example`](.
 | `PORT` | `3000` | Listen port inside the image (set automatically by most hosts). |
 | `DB_PATH` | `data/vyapaarvaani.db` | SQLite location when running without Docker. |
 
-## 15. Deployment
+## 16. Deployment
 
 The same image runs on any container host that terminates HTTPS, for example Render, Railway, Fly.io, or a virtual machine behind Caddy or Nginx. HTTPS is required for microphone access.
 
@@ -433,11 +479,11 @@ The same image runs on any container host that terminates HTTPS, for example Ren
 
 > **Note.** The prototype is single-shop and has no authentication. A public deployment should contain demonstration data only, never real customer phone numbers.
 
-## 16. Testing and Quality Assurance
+## 17. Testing and Quality Assurance
 
 ```bash
-.venv/bin/python -m pytest tests -q     # 51 backend tests
-cd frontend && npm ci && npm test       # 22 front-end tests
+.venv/bin/python -m pytest tests -q     # 71 backend tests
+cd frontend && npm ci && npm test       # 31 front-end tests
 ```
 
 | Suite | Count | Coverage |
@@ -446,9 +492,12 @@ cd frontend && npm ci && npm test       # 22 front-end tests
 | `tests/test_api.py` | 20 | End-to-end API flow, stock effects, voiding, customer page, queries, report, trust, reorder, reminder, statement, offline `spoken_at` |
 | `tests/test_hardening.py` | 13 | Placeholder keys, HTML escaping, duplicate names, bounded drafts, rate limit, audio cap, `PUBLIC_URL`, demo reset, stock clamping |
 | `tests/test_devanagari.py` | 5 | Hindi in Devanagari: transliteration, names, items, queries |
+| `tests/test_languages.py` | 20 | Credit, payment, sale and dues question in each of the nine non-Hinglish languages; complete reply templates; script helpers; replies, reports, trust reasons and reminders in the chosen language |
 | `frontend/src/assistant/intents.test.js` | 13 | Wake name (including Devanagari and false triggers), commands, voice-activity detector, WAV writer |
 | `frontend/src/offline.test.js` | 5 | Queue order, one item at a time, nothing lost while offline, single transcription, spoken-time label |
 | `frontend/src/ui.test.js` | 4 | Identity tints, relative time, audit wording |
+| `frontend/src/assistant/languages.test.js` | 6 | Romanisation parity with the server, wake name in other scripts, Mitthu commands in every language |
+| `frontend/src/speech.test.js` | 3 | Voice selection per locale, Hinglish spoken as Hindi, per-language recognition locale |
 
 **Verification performed:**
 
@@ -463,8 +512,10 @@ cd frontend && npm ci && npm test       # 22 front-end tests
 | Headless Chrome: offline entry queued and replayed with its spoken time; installed app opens with no network | Pass |
 | Headless Chrome: microphone recording saved as audio in the offline queue when Wispr Flow is unreachable | Pass |
 | Every screen at 360 px and 1440 px: no horizontal scroll, no console errors | Pass |
+| Headless Chrome: first-run language chooser; Hindi and Hinglish read-backs handed to the speech engine as Devanagari text tagged `hi-IN`; Tamil reply and Tamil Mitthu command; all eleven languages render with no untranslated keys | Pass |
+| All 77 example chips (7 per language × 11 languages) parse to an entry or an answer | Pass |
 
-## 17. Security and Privacy
+## 18. Security and Privacy
 
 - **The API key never reaches the browser.** All Wispr Flow calls are proxied by the server.
 - **Microphone use is explicit.**
@@ -476,13 +527,15 @@ cd frontend && npm ci && npm test       # 22 front-end tests
 - **No silent edits.** Entries are voided, never deleted, and every change is attributed in the audit log.
 - **Data residency.** Shop and customer data stay in the shop's own SQLite file. Obtain consent before storing real customer phone numbers.
 
-## 18. Project Structure
+## 19. Project Structure
 
 ```
 .
 ├── app/
 │   ├── main.py           REST API, read-back text, customer pages, rate limiting, demo reset
-│   ├── parser.py         Hinglish and Devanagari text → structured entry
+│   ├── parser.py         Text in any supported language → structured entry
+│   ├── i18n.py           Replies in eleven languages, with separate spoken forms
+│   ├── indic.py          Indic-script conversion (to Roman, to Devanagari, between scripts)
 │   ├── db.py             SQLite schema, demo seed, transactional writes, audit log
 │   ├── report.py         FIFO ledger, dues ageing, stock flags, baseline, spoken summary
 │   ├── extras.py         Trust score, reorder, reminder, statement, shared page styles
@@ -491,6 +544,8 @@ cd frontend && npm ci && npm test       # 22 front-end tests
 │   ├── public/           Service worker, web app manifest, icon
 │   └── src/
 │       ├── App.vue       Application shell and layout
+│       ├── i18n.js       Language choice, recogniser and voice locales
+│       ├── locales/      On-screen and spoken text, one file per language
 │       ├── offline.js    IndexedDB queue and replayer
 │       ├── store.js      Shared state and actions
 │       ├── audio.js      Recording and 16 kHz WAV conversion
@@ -505,7 +560,7 @@ cd frontend && npm ci && npm test       # 22 front-end tests
 └── CHANGES.md            Every difference from the design specification
 ```
 
-## 19. Design Decisions
+## 20. Design Decisions
 
 | Decision | Reason |
 |---|---|
@@ -518,7 +573,7 @@ cd frontend && npm ci && npm test       # 22 front-end tests
 | SQLite and deep links instead of hosted services | The application starts with one command and no paid accounts. |
 | Vue with plain CSS tokens | The interface is motion- and design-led; the voice logic is framework-independent JavaScript. |
 
-## 20. Hackathon Submission Compliance
+## 21. Hackathon Submission Compliance
 
 | Requirement | Status |
 |---|---|
@@ -528,10 +583,10 @@ cd frontend && npm ci && npm test       # 22 front-end tests
 | `.env.example` lists every environment variable with placeholders | [`.env.example`](.env.example) |
 | No real keys committed | `.env` is git-ignored |
 | Public repository | This repository |
-| Public deployed URL | See [Deployment](#15-deployment) |
-| Demonstration video (≤ 3 minutes) | Script in [Section 21](#21-demonstration-script) |
+| Public deployed URL | See [Deployment](#16-deployment) |
+| Demonstration video (≤ 3 minutes) | Script in [Section 22](#22-demonstration-script) |
 
-## 21. Demonstration Script
+## 22. Demonstration Script
 
 | Time | Action |
 |---|---|
@@ -543,11 +598,13 @@ cd frontend && npm ci && npm test       # 22 front-end tests
 | 2:15 | Switch on Mitthu: *"Mitthu, stock kholo"*, *"Mitthu, Raju ka khata kholo"*, *"Mitthu, hisaab sunao"*, *"Mitthu, so jao"*. |
 | 2:45 | Cancel a wrong entry; show it in the audit trail with stock restored. Close with the pitch line. |
 
-## 22. Known Limitations and Roadmap
+## 23. Known Limitations and Roadmap
 
 **Known limitations**
 - The Wispr Flow response field names (`text`, `detected_language`) follow the documentation and should be confirmed with a live call.
 - Recognition accuracy on code-mixed speech in a noisy shop, and Mitthu's false wake-up rate, have not yet been measured on real devices.
+- The eight beta languages have not been reviewed by native speakers, and their vocabularies cover the core entry words only.
+- Spoken replies depend on the voices installed on the device; the chooser shows when a language has none.
 - The prototype is single-shop with no authentication.
 - Unconfirmed drafts are held in server memory and are lost on restart.
 - No pilot with a real shop has been run, so no impact is claimed.
@@ -559,7 +616,7 @@ cd frontend && npm ci && npm test       # 22 front-end tests
 4. Optional on-device speech fallback layered on top of the offline queue.
 5. Price-list scanning, GST-ready invoices, and customer voice-note orders on WhatsApp.
 
-## 23. References
+## 24. References
 
 1. Ministry of Statistics and Programme Implementation (MoSPI). *Quarterly Bulletin of Unincorporated Sector Enterprises (QBUSE)*, April–June 2026 press note.
 2. Flourish Ventures. Corner-shop study of 200 kirana owners and 198 customers, reported 27 September 2022 (ANI/PNN, *Economic Times*).

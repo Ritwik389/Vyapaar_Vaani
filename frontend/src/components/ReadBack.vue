@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { store, confirm, reject, nextSaved } from '../store.js'
 import Icon from './Icon.vue'
+import { t } from '../i18n.js'
 
 // Lets the owner hear what they actually said before confirming an entry recorded offline.
 const playSaved = () => new Audio('data:audio/wav;base64,' + store.queueItem.audio).play().catch(() => {})
@@ -13,21 +14,21 @@ const showNext = computed(() => store.queued && !store.confirming && (store.queu
     <template v-if="store.reply">
       <p v-if="store.said" class="said">“{{ store.said }}”</p>
       <p class="reply">{{ store.reply }}</p>
-      <p v-if="store.warning" class="caution"><b>Dhyan:</b> {{ store.warning.replace(/^Dhyan:\s*/, '') }}</p>
+      <p v-if="store.warning" class="caution">{{ store.warning }}</p>
       <div v-if="store.confirming" class="choice">
-        <button class="big yes" @click="confirm"><Icon name="check" :size="26" /> Haan, sahi</button>
-        <button class="big no" @click="reject"><Icon name="x" :size="24" /> Nahi</button>
+        <button class="big yes" @click="confirm"><Icon name="check" :size="26" /> {{ t('rb_yes') }}</button>
+        <button class="big no" @click="reject"><Icon name="x" :size="24" /> {{ t('rb_no') }}</button>
       </div>
       <div v-if="store.after" class="after">
-        <a class="btn wa" :href="store.after.wa" target="_blank" rel="noopener"><Icon name="whatsapp" /> Customer ko WhatsApp bhejo</a>
-        <a class="link-btn" :href="store.after.url" target="_blank" rel="noopener">Customer ka confirm page dekho</a>
+        <a class="btn wa" :href="store.after.wa" target="_blank" rel="noopener"><Icon name="whatsapp" /> {{ t('rb_wa') }}</a>
+        <a class="link-btn" :href="store.after.url" target="_blank" rel="noopener">{{ t('rb_confirm_page') }}</a>
       </div>
       <div v-if="store.queueItem?.audio || showNext" class="saved">
-        <button v-if="store.queueItem?.audio" class="btn ghost small" @click="playSaved"><Icon name="play" :size="16" /> Apni awaaz suno</button>
-        <button v-if="showNext" class="btn ghost small" @click="nextSaved">Aage badho ({{ store.queued }} baaki)</button>
+        <button v-if="store.queueItem?.audio" class="btn ghost small" @click="playSaved"><Icon name="play" :size="16" /> {{ t('rb_play') }}</button>
+        <button v-if="showNext" class="btn ghost small" @click="nextSaved">{{ t('rb_next', { n: store.queued }) }}</button>
       </div>
     </template>
-    <p v-else class="idle">Entry bolte hi yahan padh kar sunaunga. “Haan” bolne par hi likhunga.</p>
+    <p v-else class="idle">{{ t('rb_idle') }}</p>
   </section>
 </template>
 
@@ -37,7 +38,7 @@ const showNext = computed(() => store.queued && !store.confirming && (store.queu
 .said { color: var(--muted); font-size: 14px; margin-bottom: 4px; overflow-wrap: anywhere; }
 .reply { font-size: 21px; line-height: 1.35; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
 .idle { font-size: 14px; color: var(--muted); }
-.caution { margin-top: 10px; padding: 10px 12px; background: var(--hue-100); border-radius: 10px; font-size: 15px; color: var(--hue-700); }
+.caution { margin-top: 10px; padding: 10px 12px; background: var(--hue-100); border-radius: 10px; font-size: 15px; font-weight: 600; color: var(--hue-700); }
 .choice { display: grid; grid-template-columns: 1.4fr 1fr; gap: 10px; margin-top: 14px; }
 .big { min-height: 64px; border: 0; border-radius: 14px; color: #fff; font-size: 21px; font-weight: 800;
   display: inline-flex; align-items: center; justify-content: center; gap: 8px; }

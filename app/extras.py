@@ -6,9 +6,10 @@ import math
 from urllib.parse import quote
 
 from . import db, report
+from .i18n import DEFAULT, Money, Name, render
 
 
-def trust(con, customer_id):
+def trust(con, customer_id, lang=DEFAULT):
     """Explainable 0-100 score and a suggested credit limit. Indicative only: the owner decides."""
     row = next((d for d in report.dues(con) if d["customer_id"] == customer_id), None)
     due, oldest = (row["due"], row["oldest_days"]) if row else (0, 0)
@@ -21,22 +22,21 @@ def trust(con, customer_id):
     score = max(0, min(100, round(100 - age_pen - open_pen + bonus)))
     reasons = []
     if age_pen:
-        reasons.append(f"-{age_pen:g} purana baaki ({oldest} din)")
+        reasons.append(render(lang, "trust_age", n=f"{age_pen:g}", days=oldest))
     if open_pen:
-        reasons.append(f"-{open_pen:.0f} abhi ₹{due:g} baaki")
+        reasons.append(render(lang, "trust_open", n=f"{open_pen:.0f}", amt=Money(due)))
     if bonus:
-        reasons.append("+10 pichle 30 din mein paisa diya")
-    return {"score": score, "limit": score * 10, "due": due, "reasons": reasons or ["koi baaki nahi"]}
+        reasons.append(render(lang, "trust_paid"))
+    return {"score": score, "limit": score * 10, "due": due, "reasons": reasons or [render(lang, "trust_none")]}
 
 
-def credit_warning(con, customer_id, amount):
+def credit_warning(con, customer_id, amount, lang=DEFAULT, spoken=False):
     """A one-line caution if this udhari would push the customer past the suggested limit."""
     if not customer_id:
         return None
     t = trust(con, customer_id)
     if t["due"] + amount > t["limit"]:
-        return (f"Dhyan: pehle se ₹{t['due']:g} baaki hai, suggested limit ₹{t['limit']}. "
-                f"Phir bhi likhna hai?")
+        return render(lang, "warn_credit", spoken=spoken, due=Money(t["due"]), limit=Money(t["limit"]))
     return None
 
 
@@ -58,15 +58,16 @@ def reorder(con, days=14, cover_days=7):
     return sorted(out, key=lambda r: (r["days_left"] is None, r["days_left"] or 0))
 
 
-def reminder(con, customer_id, shop_name, upi):
+def reminder(con, customer_id, shop_name, upi, lang=DEFAULT):
     """A polite, pre-filled WhatsApp reminder. The owner sends it; nothing is sent automatically."""
     d = next((x for x in report.dues(con) if x["customer_id"] == customer_id), None)
     if not d:
         return None
-    pay = (f"\nPaise dene ke liye: upi://pay?pa={upi}&pn={quote(shop_name)}&am={d['due']:g}&cu=INR"
-           if upi else "")
-    msg = (f"Namaste {d['name']}, {shop_name} ke khaate mein ₹{d['due']:g} baaki hai "
-           f"({d['oldest_days']} din se). Suvidha ho to bhej dein. Dhanyavaad.{pay}")
+    aliases = con.execute("SELECT aliases FROM customers WHERE id=?", (customer_id,)).fetchone()["aliases"]
+    link = f"upi://pay?pa={upi}&pn={quote(shop_name)}&am={d['due']:g}&cu=INR"
+    pay = render(lang, "pay_line", pay=link) if upi else ""
+    msg = render(lang, "wa_reminder", who=Name(d["name"], aliases), shop=shop_name, amt=Money(d["due"]),
+                 days=d["oldest_days"], pay=pay)
     return {"message": msg, "wa_link": f"https://wa.me/{d['phone']}?text={quote(msg)}"}
 
 

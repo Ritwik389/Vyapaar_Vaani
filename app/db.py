@@ -86,20 +86,21 @@ def init():
     if con.execute("SELECT COUNT(*) FROM items").fetchone()[0] == 0:
         soon = (dt.date.today() + dt.timedelta(days=5)).isoformat()
         items = [
-            ("Aloo", "kg", 20, 25, 10, None, "batata,potato"),
-            ("Pyaaz", "kg", 30, 18, 10, None, "kanda,onion"),
-            ("Maggi", "packet", 14, 18, 12, soon, "noodles"),  # 10 sold below, leaving 8
-            ("Parle-G", "packet", 5, 40, 20, None, "parle g,biscuit"),
-            ("Chawal", "kg", 60, 50, 20, None, "rice"),
-            ("Tel", "litre", 150, 6, 8, None, "oil,sarson tel"),
-            ("Doodh", "packet", 28, 30, 15, None, "milk"),
+            ("Aloo", "kg", 20, 25, 10, None, "batata,potato,आलू"),
+            ("Pyaaz", "kg", 30, 18, 10, None, "kanda,onion,प्याज़"),
+            ("Maggi", "packet", 14, 18, 12, soon, "noodles,मैगी"),  # 10 sold below, leaving 8
+            ("Parle-G", "packet", 5, 40, 20, None, "parle g,biscuit,पारले जी"),
+            ("Chawal", "kg", 60, 50, 20, None, "rice,चावल"),
+            ("Tel", "litre", 150, 6, 8, None, "oil,sarson tel,तेल"),
+            ("Doodh", "packet", 28, 30, 15, None, "milk,दूध"),
         ]
         con.executemany("INSERT INTO items(name,unit,price,stock,min_stock,expiry,aliases)"
                         " VALUES(?,?,?,?,?,?,?)", items)
-        for name, phone in [("Sharma ji", "919999900001"), ("Ramesh", "919999900002"),
-                            ("Sunita", "919999900003"), ("Geeta", "919999900004"),
-                            ("Raju", "919999900005")]:
-            con.execute("INSERT INTO customers(name,phone) VALUES(?,?)", (name, phone))
+        # The Devanagari alias is how a Hindi voice should say the name (and how it is shown in Hindi).
+        for name, phone, alias in [("Sharma ji", "919999900001", "शर्मा जी"), ("Ramesh", "919999900002", "रमेश"),
+                                   ("Sunita", "919999900003", "सुनीता"), ("Geeta", "919999900004", "गीता"),
+                                   ("Raju", "919999900005", "राजू")]:
+            con.execute("INSERT INTO customers(name,phone,aliases) VALUES(?,?,?)", (name, phone, alias))
         cid = {r["name"]: r["id"] for r in con.execute("SELECT id,name FROM customers")}
         seed = [  # (days ago, kind, customer, amount, confirmed, mode)
             (40, "udhari", "Raju", 800, 0, "cash"), (35, "udhari", "Ramesh", 400, 1, "cash"),

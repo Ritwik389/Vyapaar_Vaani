@@ -3,7 +3,8 @@ import { ref, watch, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { api, rupee } from '../api.js'
 import { store, show } from '../store.js'
-import { tint, initial, KIND, ago } from '../ui.js'
+import { tint, initial, kindLabel, ago, customerName } from '../ui.js'
+import { i18n, t } from '../i18n.js'
 import Icon from '../components/Icon.vue'
 
 const props = defineProps({ id: String })
@@ -14,64 +15,64 @@ const due = computed(() => store.data.dues.find(d => String(d.customer_id) === p
 const entries = computed(() => store.data.recent.filter(t => String(t.customer_id) === props.id))
 
 async function load() {
-  try { trust.value = await api(`/api/trust/${props.id}`) } catch { trust.value = null }
+  try { trust.value = await api(`/api/trust/${props.id}?lang=${i18n.lang}`) } catch { trust.value = null }
 }
-watch(() => [props.id, store.version], load, { immediate: true })
+watch(() => [props.id, store.version, i18n.lang], load, { immediate: true })
 
 const C = 2 * Math.PI * 34  // trust ring circumference
 async function remind() {
-  try { window.open((await api(`/api/reminder/${props.id}`)).wa_link, '_blank', 'noopener') }
+  try { window.open((await api(`/api/reminder/${props.id}?lang=${i18n.lang}`)).wa_link, '_blank', 'noopener') }
   catch (err) { show(err.message) }
 }
 </script>
 
 <template>
   <section class="card" v-if="cust">
-    <button class="link-btn back" @click="router.back()"><Icon name="back" :size="16" /> Wapas</button>
+    <button class="link-btn back" @click="router.back()"><Icon name="back" :size="16" /> {{ t('cu_back') }}</button>
     <div class="head">
-      <span class="avatar big" :style="{ background: tint(cust.name) }" aria-hidden="true">{{ initial(cust.name) }}</span>
+      <span class="avatar big" :style="{ background: tint(cust.name) }" aria-hidden="true">{{ initial(customerName(cust.id, cust.name)) }}</span>
       <div>
-        <h2 class="name">{{ cust.name }}</h2>
-        <p class="muted">{{ due ? `${due.oldest_days} din se baaki` : 'Kuch baaki nahi' }}</p>
+        <h2 class="name">{{ customerName(cust.id, cust.name) }}</h2>
+        <p class="muted">{{ due ? t('cu_since', { n: due.oldest_days }) : t('cu_nothing') }}</p>
       </div>
       <div class="due">
-        <span class="label">Baaki</span>
+        <span class="label">{{ t('cu_due') }}</span>
         <span class="amt num" :class="{ late: due && due.oldest_days > 30 }">{{ rupee(due ? due.due : 0) }}</span>
       </div>
     </div>
 
     <div v-if="trust" class="trust">
-      <svg viewBox="0 0 80 80" width="88" height="88" role="img" :aria-label="`Bharosa score ${trust.score} mein se 100`">
+      <svg viewBox="0 0 80 80" width="88" height="88" role="img" :aria-label="t('cu_trust_aria', { n: trust.score })">
         <circle cx="40" cy="40" r="34" fill="none" stroke="var(--rule)" stroke-width="8" />
         <circle cx="40" cy="40" r="34" fill="none" stroke="var(--hue)" stroke-width="8" stroke-linecap="round"
                 :stroke-dasharray="`${(trust.score / 100) * C} ${C}`" transform="rotate(-90 40 40)" />
         <text x="40" y="45" text-anchor="middle" font-size="20" font-weight="800" fill="var(--ink)">{{ trust.score }}</text>
       </svg>
       <div>
-        <h3>Bharosa score</h3>
-        <p class="muted small">Andaza hai, faisla aapka. Suggested limit <b class="num">{{ rupee(trust.limit) }}</b></p>
+        <h3>{{ t('cu_trust') }}</h3>
+        <p class="muted small">{{ t('cu_trust_note') }} <b class="num">{{ rupee(trust.limit) }}</b></p>
         <ul class="reasons"><li v-for="x in trust.reasons" :key="x">{{ x }}</li></ul>
       </div>
     </div>
 
     <div class="actions">
-      <button class="btn wa" :disabled="!due" @click="remind"><Icon name="whatsapp" /> Yaad dilao</button>
-      <a class="btn ghost" :href="`/statement/${props.id}`" target="_blank" rel="noopener"><Icon name="doc" /> Statement</a>
+      <button class="btn wa" :disabled="!due" @click="remind"><Icon name="whatsapp" /> {{ t('cu_remind') }}</button>
+      <a class="btn ghost" :href="`/statement/${props.id}`" target="_blank" rel="noopener"><Icon name="doc" /> {{ t('cu_statement') }}</a>
     </div>
   </section>
 
   <section class="card" v-if="cust">
-    <div class="card-head"><h2>Haal ki entries</h2></div>
+    <div class="card-head"><h2>{{ t('cu_recent') }}</h2></div>
     <ul v-if="entries.length" class="rows">
-      <li v-for="t in entries" :key="t.id">
-        <span class="tag" :class="t.kind">{{ KIND[t.kind] }}</span>
-        <span class="row-main"><span class="row-sub">{{ ago(t.ts) }}{{ t.cust_confirmed ? ' · customer ne maana' : '' }}{{ t.voided ? ' · cancel' : '' }}</span></span>
-        <span class="row-amt">{{ rupee(t.amount) }}</span>
+      <li v-for="e in entries" :key="e.id">
+        <span class="tag" :class="e.kind">{{ kindLabel(e.kind) }}</span>
+        <span class="row-main"><span class="row-sub">{{ ago(e.ts) }}{{ e.cust_confirmed ? ` · ${t('cu_agreed')}` : '' }}{{ e.voided ? ` · ${t('cu_cancelled')}` : '' }}</span></span>
+        <span class="row-amt">{{ rupee(e.amount) }}</span>
       </li>
     </ul>
-    <p v-else class="empty">Haal mein koi entry nahi. Poora hisaab statement mein hai.</p>
+    <p v-else class="empty">{{ t('cu_empty') }}</p>
   </section>
-  <p v-if="!cust" class="card empty">Yeh customer nahi mila.</p>
+  <p v-if="!cust" class="card empty">{{ t('cu_not_found') }}</p>
 </template>
 
 <style scoped>

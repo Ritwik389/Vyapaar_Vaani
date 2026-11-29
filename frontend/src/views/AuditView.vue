@@ -3,6 +3,7 @@ import { ref, watch } from 'vue'
 import { api } from '../api.js'
 import { store } from '../store.js'
 import { actionLabel, auditDetail, clock } from '../ui.js'
+import { t } from '../i18n.js'
 
 const rows = ref([])
 const failed = ref(false)
@@ -16,17 +17,17 @@ const tone = a => (a === 'void' ? 'bad' : a === 'offline_entry' ? 'warn' : a ===
 <template>
   <section class="card">
     <div class="card-head">
-      <h2>Kisne kya badla</h2>
-      <span class="muted">Kuch mitaya nahi jaata, sirf cancel</span>
+      <h2>{{ t('au_title') }}</h2>
+      <span class="muted">{{ t('au_sub') }}</span>
     </div>
-    <p v-if="failed" class="empty">Net aane par audit dikhaunga.</p>
-    <p v-else-if="!rows.length" class="empty">Abhi koi badlav nahi. Pehli entry ke baad yahan dikhega.</p>
+    <p v-if="failed" class="empty">{{ t('au_offline') }}</p>
+    <p v-else-if="!rows.length" class="empty">{{ t('au_empty') }}</p>
     <ol v-else class="timeline">
       <li v-for="a in rows" :key="a.id" :class="tone(a.action)">
         <span class="when num">{{ clock(a.ts) }}</span>
         <span class="what">
           <span class="line"><b>{{ actionLabel(a.action) }}</b>
-            <span class="tag" :class="a.actor === 'customer' ? 'good' : ''">{{ a.actor === 'customer' ? 'Customer' : 'Dukaan' }}</span>
+            <span class="tag" :class="a.actor === 'customer' ? 'good' : ''">{{ a.actor === 'customer' ? t('au_customer') : t('au_shop') }}</span>
             <span class="muted ref">#{{ a.ref }}</span></span>
           <span class="detail">{{ auditDetail(a.detail) }}</span>
         </span>

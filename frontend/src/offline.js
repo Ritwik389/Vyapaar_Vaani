@@ -74,9 +74,12 @@ export function createReplayer({ queue, transcribe, show, isBusy }) {
 export const isOfflineError = err => err instanceof TypeError || err?.data?.error === 'offline'
 
 // "Shaam 6:10 ki entry", with the date if it was not today. Read out before an offline read-back.
-export function spokenLabel(iso, today = new Date()) {
+// words: the language's names for night, morning, afternoon, evening, night and its sentence template.
+const HINGLISH_WORDS = { parts: ['Raat', 'Subah', 'Dopahar', 'Shaam', 'Raat'], tpl: '{day}{part} {time} ki entry' }
+export function spokenLabel(iso, today = new Date(), words = HINGLISH_WORDS) {
   const d = new Date(iso), h = d.getHours()
-  const part = h < 4 ? 'Raat' : h < 12 ? 'Subah' : h < 16 ? 'Dopahar' : h < 20 ? 'Shaam' : 'Raat'
+  const part = words.parts[h < 4 ? 0 : h < 12 ? 1 : h < 16 ? 2 : h < 20 ? 3 : 4]
   const day = d.toDateString() === today.toDateString() ? '' : `${d.getDate()}/${d.getMonth() + 1} `
-  return `${day}${part} ${h % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')} ki entry`
+  const time = `${h % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')}`
+  return words.tpl.replace('{day}', day).replace('{part}', part).replace('{time}', time)
 }

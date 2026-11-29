@@ -1,3 +1,5 @@
+import { toRoman } from './indic.js'
+
 // Wake-name matching on the transcript Wispr Flow returns. The name must be at the start (first 3 words)
 // or the very end of what was said, which keeps ordinary shop talk from waking the assistant.
 const DEVANAGARI = { 'मिट्ठू': 'mitthu', 'मिठ्ठू': 'mitthu', 'मिट्टू': 'mitthu', 'मिथु': 'mitthu', 'मिट्ठु': 'mitthu' }
@@ -17,7 +19,8 @@ const similar = (a, b) => 1 - lev(a, b) / Math.max(a.length, b.length)
 
 export function matchWake(text, name = 'Mitthu', threshold = 0.8) {
   const want = norm(name).replace(/\s+/g, '')
-  const tokens = norm(text).split(' ').filter(Boolean).map(t => DEVANAGARI[t] || t)
+  // Known Devanagari spellings first, then any Indic script romanised: 'மிட்டு' -> 'mittu'
+  const tokens = norm(text).split(' ').filter(Boolean).map(t => DEVANAGARI[t] || norm(toRoman(t)))
   if (!tokens.length) return { woke: false, rest: '' }
   const slots = new Set([0, 1, 2, tokens.length - 1].filter(i => i >= 0 && i < tokens.length))
   for (const i of slots) {

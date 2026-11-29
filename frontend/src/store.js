@@ -1,10 +1,8 @@
 import { reactive } from 'vue'
 import { api } from './api.js'
 import { speak } from './speech.js'
+import { i18n, meta, speechLang, t, ts } from './i18n.js'
 import { createQueue, createReplayer, idbBackend, memoryBackend, isOfflineError, spokenLabel } from './offline.js'
-
-export const EXAMPLES = ['Sharma ji ka 500 udhari', 'do Maggi becha', '50 Parle-G aaye', 'Ramesh ne 100 rupaye diye',
-  'Ramesh ka kitna baaki hai?', 'kya khatam ho raha hai?', 'kya mangwana hai?']
 
 export const store = reactive({
   status: {}, data: { customers: [], dues: [], items: [], recent: [], low: [], expiring: [] },
@@ -18,6 +16,8 @@ export function show(text, confirming = false, spoken = text) {
   store.reply = text; store.confirming = confirming; store.after = null
   speak(spoken)
 }
+// A message from the app itself, shown in the owner's language and spoken in the voice's language.
+const tell = (key, params = {}) => show(t(key, params), false, ts(key, params))
 
 export async function refresh() { store.data = await api('/api/state'); store.version++ }
 export async function loadStatus() { store.status = await api('/api/status') }
@@ -26,7 +26,7 @@ export async function loadStatus() { store.status = await api('/api/status') }
 const queue = createQueue(typeof indexedDB === 'undefined' ? memoryBackend() : idbBackend())
 const replayer = createReplayer({
   queue,
-  transcribe: wav => api('/api/transcribe', { audio: wav, languages: ['hi', 'en'] }).then(r => r.text || ''),
+  transcribe: wav => api('/api/transcribe', { audio: wav, languages: meta().wispr }).then(r => r.text || ''),
   show: item => {
     store.queueItem = { id: item.id, spokenAt: item.spokenAt, audio: item.wav || null, done: false }
     return handleText(item.text, item)
@@ -37,9 +37,9 @@ const countQueued = async () => { store.queued = await queue.count().catch(() =>
 const replaySoon = () => setTimeout(() => replayer.next(), 1500)  // let "Likh liya" be heard first
 
 export async function saveForLater(item) {  // item: { wav } or { text }, plus spokenAt
-  try { await queue.add(item) } catch { return show('Phone mein jagah nahi mili. Net aane par dobara bolein.') }
+  try { await queue.add(item) } catch { return tell('st_no_space') }
   await countQueued()
-  show(`Internet nahi hai. Save kar liya (${store.queued} baaki), net aane par likhunga.`)
+  tell('st_queued', { n: store.queued })
 }
 
 async function finishQueued(keepOnScreen = false) {  // the saved entry on screen has been dealt with
@@ -68,13 +68,16 @@ export async function handleText(text, queued = null) {
   if (!text) return
   if (!queued) { store.queueItem = null; store.hold = false }  // a fresh entry comes first; saved ones wait
   store.said = text
-  const label = queued ? `${spokenLabel(queued.spokenAt)}: ` : ''
+  // A replayed entry starts with when it was said, in the owner's language (and in the voice's).
+  const when = lang => `${spokenLabel(queued.spokenAt, new Date(), { parts: t('sl_parts', {}, lang), tpl: t('sl_tpl', {}, lang) })}: `
+  const label = queued ? when(i18n.lang) : '', sayLabel = queued ? when(speechLang()) : ''
   try {
-    const r = await api('/api/parse', queued ? { text, spoken_at: queued.spokenAt } : { text })
+    const body = { text, lang: i18n.lang, ...(queued ? { spoken_at: queued.spokenAt } : {}) }
+    const r = await api('/api/parse', body)
     store.draftId = r.draft_id || null
     store.warning = r.warning || null
     if (queued && r.type !== 'draft') await finishQueued(true)  // an answer or a question: nothing to save
-    show(label + (r.type === 'draft' ? r.readback : r.text), r.type === 'draft', label + (r.speak || r.readback || r.text))
+    show(label + (r.type === 'draft' ? r.readback : r.text), r.type === 'draft', sayLabel + (r.say || r.speak || r.readback || r.text))
   } catch (err) {
     if (!isOfflineError(err)) return show(err.message)
     if (queued) { store.queueItem = null; return }  // our server is unreachable too: it stays saved
@@ -87,7 +90,7 @@ export async function confirm() {
   try {
     const r = await api('/api/commit', { draft_id: store.draftId })
     store.draftId = null; store.warning = null
-    show('Likh liya.')
+    tell('st_saved')
     store.after = r.wa_link ? { wa: r.wa_link, url: r.confirm_url } : null
     store.said = ''
     await finishQueued()
@@ -102,7 +105,7 @@ export async function reject() {
   if (store.draftId) await api('/api/cancel', { draft_id: store.draftId })
   store.draftId = null; store.warning = null
   await finishQueued()  // "nahi" to a saved entry drops it; the owner can say it again
-  show(wasSaved ? 'Theek hai, yeh entry chhod di.' : 'Theek hai, dobara bolein.')
+  tell(wasSaved ? 'st_dropped' : 'st_rejected')
   replaySoon()
 }
 

@@ -2,12 +2,28 @@
 
 The spec (`VyapaarVaani_v2_offline.md`, section 20) is the source of truth. This file lists every place where the code differs from it, and why. These files are byte-for-byte the same as the spec:
 
-- `app/report.py`
-- `frontend/src/offline.js`, `store.js`, `api.js`, `speech.js`, `audio.js`, `router.js`
-- `frontend/src/assistant/*`
+- `frontend/src/api.js`, `audio.js`, `router.js`, `assistant/vad.js`
 - `frontend/package.json`, `vite.config.js`
 - `tests/test_api.py`, `tests/test_parser.py`
 - `frontend/src/offline.test.js`, `frontend/src/assistant/intents.test.js`
+
+The spec's own tests still pass unchanged, so default (Hinglish) behaviour is the same as the spec's.
+
+## Languages and voice (added on request)
+
+The owner can choose among eleven languages. Hinglish, Hindi and English are complete. Marathi, Gujarati, Bengali, Punjabi, Tamil, Telugu, Kannada and Malayalam are beta: they were written without a native speaker's review.
+
+| Change | Where | Why |
+|---|---|---|
+| The pronunciation fix | `app/i18n.py`, `frontend/src/speech.js` | A Hindi voice reading Roman Hinglish sounded wrong, and Chrome sometimes used an English voice. Every reply now has a display form and a spoken form; Hinglish is spoken from Hindi Devanagari text, with names in Devanagari. `speak()` picks a voice for the language explicitly and reports when the device has none. |
+| Reply templates for eleven languages | `app/i18n.py` | Read-backs, answers, questions, cautions, summaries, trust reasons and WhatsApp messages. Requests accept `lang`, and the default (`hinglish`) output is identical to the spec. Responses add `say` next to `speak`, so the spec's `speak` field keeps its meaning. |
+| Script conversion | `app/indic.py`, `frontend/src/assistant/indic.js` | Any Indic script to Roman (for matching), Roman to Devanagari (for the Hindi voice), and Devanagari to other scripts with a per-letter check (for display). The JS port's output is checked against the Python version. |
+| Per-language parser vocabulary, phonetic and prefix matching | `app/parser.py` | Core words for each language are applied only when that language is chosen. Names with case endings and Tamil's unvoiced script still match. |
+| Language-aware summary | `app/report.py` | `build(con, lang)` adds `say`; the default is unchanged. |
+| Mitthu commands and wake name in every language | `assistant/intents.js`, `wake.js`, `mitthu.js` | Commands romanised from each language; the wake name is matched in any script. Questions go to the server with the original words. |
+| Language-aware queue, messages and recognition | `store.js`, `offline.js`, `MicOrb.vue` | Requests carry `lang`, messages come from the locale files, the Wispr Flow language hints and the browser recogniser follow the chosen language, and the offline time label is translated. `spokenLabel` keeps its Hinglish default. |
+| Language chooser and translated screens | `frontend/src/i18n.js`, `locales/*.js`, `components/LangPicker.vue`, every view | A header chip, plus a chooser on first visit; the choice is remembered on the device. Hindi and Marathi screens show the shop's Devanagari alias for names. |
+| Devanagari aliases in the demo seed | `app/db.py` | Lets the Hindi voice say "राजू", not a rough transliteration. |
 
 ## Backend
 
@@ -44,7 +60,7 @@ The spec (`VyapaarVaani_v2_offline.md`, section 20) is the source of truth. This
 
 ## Front end
 
-The logic modules are unchanged (see the list at the top). Changes are to the UI layer only.
+The voice and queue logic follows the spec; the changes made for languages are listed in the section above. The rest of this section covers the UI layer.
 
 - **Redesign ("warm kirana")** of `App.vue`, `style.css`, every view and every component. The behaviour and API calls are the same as the spec.
   - Turmeric is the one hue, cream is the ground, and indigo is the ink. Surfaces are flat with 1px rules.
@@ -67,6 +83,8 @@ The logic modules are unchanged (see the list at the top). Changes are to the UI
 
 - `tests/test_hardening.py`: 13 tests, one for each backend change above.
 - `tests/test_devanagari.py`: 5 tests, for Hindi in Devanagari.
+- `tests/test_languages.py`: 20 tests, for every language's parsing, replies and script helpers.
+- `frontend/src/assistant/languages.test.js` (6) and `frontend/src/speech.test.js` (3): Mitthu in every language, voice selection.
 - `frontend/src/ui.test.js`: 4 tests.
 
-Totals: 51 backend and 22 front-end tests.
+Totals: 71 backend and 31 front-end tests.

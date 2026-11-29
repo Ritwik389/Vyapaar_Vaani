@@ -15,7 +15,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import db, extras, report, wispr
+from . import db, extras, i18n, report, wispr
 from .parser import parse
 
 
@@ -88,52 +88,79 @@ def spoken_time(value):
     return t.isoformat(timespec="seconds")
 
 
-def readback(d):
-    who = d["customer_name"] or d["new_customer"] or ""
-    item = f"{fmt(d['qty'])} {d['unit'] or ''} {d['item_name'] or d['new_item'] or ''}".replace("  ", " ")
-    amt = f"₹{fmt(d['amount'])}"
+def _names(con):
+    """id -> aliases for customers and items, so names can be written in the owner's script."""
+    return ({r["id"]: r["aliases"] for r in con.execute("SELECT id, aliases FROM customers")},
+            {r["id"]: r["aliases"] for r in con.execute("SELECT id, aliases FROM items")})
+
+
+def readback(d, lang=i18n.DEFAULT, aliases=({}, {})):
+    """(text to show, text to speak) for a draft, e.g. 'Sharma ji, ₹500 udhari. Sahi hai?'."""
+    cust_aliases, item_aliases = aliases
+    who = i18n.Name(d["customer_name"] or d["new_customer"] or "", cust_aliases.get(d["customer_id"], ""))
+    item = i18n.Qty(d["qty"], d["unit"], i18n.Name(d["item_name"] or d["new_item"] or "", item_aliases.get(d["item_id"], "")))
+    amt = i18n.Money(d["amount"])
     if d["kind"] == "udhari":
-        what = f", {item}" if d["item_id"] else ""
-        return f"{who}, {amt} udhari{what}. Sahi hai?"
+        if d["item_id"]:
+            return i18n.both(lang, "rb_udhari_item", who=who, amt=amt, item=item)
+        return i18n.both(lang, "rb_udhari", who=who, amt=amt)
     if d["kind"] == "payment":
-        return f"{who} ne {amt} diye ({d['mode']}). Sahi hai?"
+        return i18n.both(lang, "rb_payment", who=who, amt=amt, mode=i18n.Mode(d["mode"]))
     if d["kind"] == "sale":
-        return f"{item.strip()} becha, {amt}. Sahi hai?"
-    return f"{item.strip()} stock mein aaye. Sahi hai?"
+        return i18n.both(lang, "rb_sale", item=item, amt=amt)
+    return i18n.both(lang, "rb_stock", item=item)
 
 
-def answer(con, d):
+def answer(con, d, lang=i18n.DEFAULT):
+    """(text to show, text to speak) for a spoken question. Every figure comes from the database."""
+    say = lambda key, **p: i18n.both(lang, key, **p)  # noqa: E731
+    cust_aliases, item_aliases = _names(con)
+    who = lambda cid, name: i18n.Name(name, cust_aliases.get(cid, ""))  # noqa: E731
+    item = lambda row: i18n.Name(row["name"], row["aliases"] if "aliases" in row.keys() else item_aliases.get(row["id"], ""))  # noqa: E731
     q = d["query"]
     if q == "dues_customer" and d["customer_id"]:
         due = next((x["due"] for x in report.dues(con) if x["customer_id"] == d["customer_id"]), 0)
-        return f"{d['customer_name']} ka ₹{fmt(due)} baaki hai." if due else f"{d['customer_name']} ka kuch baaki nahi hai."
+        person = who(d["customer_id"], d["customer_name"])
+        return say("a_due", who=person, amt=i18n.Money(due)) if due else say("a_nodue", who=person)
     if q == "top_owing":
         owed = report.dues(con)
-        return (f"Sabse purana baaki {owed[0]['name']} ka hai, {owed[0]['oldest_days']} din se, "
-                f"₹{fmt(owed[0]['due'])}.") if owed else "Kisi ka baaki nahi hai."
+        if not owed:
+            return say("a_none_owing")
+        o = owed[0]
+        return say("a_top_owing", who=who(o["customer_id"], o["name"]), days=o["oldest_days"], amt=i18n.Money(o["due"]))
     if q == "top_selling":
         top = report.top_selling(con)
-        return ("Is hafte sabse zyada: " + ", ".join(f"{t['name']} ({fmt(t['qty'])} {t['unit']})"
-                for t in top[:3])) if top else "Is hafte koi bikri nahi mili."
+        if not top:
+            return say("a_no_sales")
+        ids = {r["name"]: r["id"] for r in con.execute("SELECT id, name FROM items")}
+        return say("a_top_selling", list=i18n.Many(
+            i18n.Sold(i18n.Name(t["name"], item_aliases.get(ids.get(t["name"]), "")), t["qty"], t["unit"]) for t in top[:3]))
     if q == "item_stock" and d["item_id"]:
         i = con.execute("SELECT * FROM items WHERE id=?", (d["item_id"],)).fetchone()
-        return f"{i['name']} ka {fmt(i['stock'])} {i['unit']} bacha hai (kam se kam {fmt(i['min_stock'])} chahiye)."
+        return say("a_item_stock", item=item(i), qty=i["stock"], unit=i18n.Unit(i["unit"]), min=i["min_stock"])
     if q == "low_stock":
         _, low, _, expiring = report.stock_flags(con)
-        text = ("Kam stock: " + ", ".join(i["name"] for i in low) + ".") if low else "Sab stock theek hai."
-        return text + (" Jaldi expire: " + ", ".join(i["name"] for i in expiring) + "." if expiring else "")
+        text, spoken = say("a_low", list=i18n.Many(i18n.Name(i["name"], i["aliases"]) for i in low)) if low else say("a_all_ok")
+        if expiring:
+            et, es = say("a_expiring", list=i18n.Many(i18n.Name(i["name"], i["aliases"]) for i in expiring))
+            text, spoken = text + et, spoken + es
+        return text, spoken
     if q == "reorder":
         r = extras.reorder(con)
-        return ("Mangwana hai: " + ", ".join(f"{x['name']} {x['suggest_qty']} {x['unit']}" for x in r[:4])
-                + ".") if r else "Abhi kuch mangwane ki zaroorat nahi."
+        if not r:
+            return say("a_no_reorder")
+        return say("a_reorder", list=i18n.Many(
+            i18n.Need(i18n.Name(x["name"], item_aliases.get(x["item_id"], "")), x["suggest_qty"], x["unit"]) for x in r[:4]))
     if q == "summary":
-        return report.build(con)["speak"]
-    return "Yeh sawaal samajh nahi aaya. Poochiye jaise 'Ramesh ka kitna baaki hai?'"
+        b = report.build(con, lang)
+        return b["speak"], b["say"]
+    return say("a_unknown")
 
 
 class Text(BaseModel):
     text: str = Field(max_length=500)
     spoken_at: str | None = None  # set only for entries recorded offline and replayed later
+    lang: str = i18n.DEFAULT     # the owner's language for replies (see i18n.LANGS)
 
 
 class Audio(BaseModel):
@@ -202,23 +229,33 @@ def parse_text(body: Text):
     con = db.connect()
     customers = [dict(r) for r in con.execute("SELECT * FROM customers")]
     items = [dict(r) for r in con.execute("SELECT * FROM items")]
-    d = parse(body.text, customers, items)
+    lang = i18n.norm_lang(body.lang)
+    d = parse(body.text, customers, items, lang)
     if d["kind"] == "query":
-        reply = answer(con, d)
+        text, say = answer(con, d, lang)
         con.close()
-        return {"type": "answer", "text": reply}
-    warning = extras.credit_warning(con, d["customer_id"], d["amount"]) if d["kind"] == "udhari" else None
+        return {"type": "answer", "text": text, "say": say}
+    warning = warning_say = None
+    if d["kind"] == "udhari":
+        warning = extras.credit_warning(con, d["customer_id"], d["amount"], lang)
+        warning_say = extras.credit_warning(con, d["customer_id"], d["amount"], i18n.say_lang(lang), spoken=True)
+    aliases = _names(con)
     con.close()
     if d["ask"]:
-        return {"type": "clarify", "text": d["ask"], "draft": d}
+        names = [i18n.Name(n, a) for n, a in d.get("ask_names", [])]
+        args = {"a": names[0], "b": names[1]} if d.get("ask_key") == "q_rival" else {}
+        text, say = i18n.both(lang, d.get("ask_key") or "q_unknown", **args)
+        return {"type": "clarify", "text": text, "say": say, "draft": d}
     d["spoken_at"] = spoken_time(body.spoken_at)
+    d["lang"] = lang  # the WhatsApp message to the customer uses the same language
     draft_id = uuid.uuid4().hex[:8]
     DRAFTS[draft_id] = d
     while len(DRAFTS) > MAX_DRAFTS:
         DRAFTS.popitem(last=False)
-    text = readback(d)
-    return {"type": "draft", "draft_id": draft_id, "draft": d, "readback": text,
-            "warning": warning, "speak": f"{text} {warning}" if warning else text}
+    text, say = readback(d, lang, aliases)
+    return {"type": "draft", "draft_id": draft_id, "draft": d, "readback": text, "warning": warning,
+            "speak": f"{text} {warning}" if warning else text,
+            "say": f"{say} {warning_say}" if warning_say else say}
 
 
 @app.post("/api/commit")
@@ -255,10 +292,11 @@ def commit(body: Draft, request: Request):
         cust = con.execute("SELECT * FROM customers WHERE id=?", (cid,)).fetchone()
         link = f"{public_base(request)}/c/{token}"
         upi = shop()["upi"]
+        lang = d.get("lang", i18n.DEFAULT)
         pay = (f"upi://pay?pa={upi}&pn={quote(shop()['name'])}&am={fmt(d['amount'])}&cu=INR"
-               if upi else "UPI id not set")
-        msg = (f"Namaste {cust['name']}, {shop()['name']} ke khaate mein ₹{fmt(d['amount'])} udhari likhi gayi. "
-               f"Sahi hai to yahan confirm karein: {link}\nPaise dene ke liye: {pay}")
+               if upi else i18n.render(lang, "upi_not_set"))
+        msg = i18n.render(lang, "wa_udhari", who=i18n.Name(cust["name"], cust["aliases"]), shop=shop()["name"],
+                          amt=i18n.Money(d["amount"]), link=link, pay=pay)
         out.update(confirm_url=link, message=msg,
                    wa_link=f"https://wa.me/{cust['phone']}?text={quote(msg)}")
     con.close()
@@ -307,17 +345,17 @@ def audit():
 
 
 @app.get("/api/report")
-def get_report():
+def get_report(lang: str = i18n.DEFAULT):
     con = db.connect()
-    out = report.build(con)
+    out = report.build(con, i18n.norm_lang(lang))
     con.close()
     return out
 
 
 @app.get("/api/trust/{customer_id}")
-def get_trust(customer_id: int):
+def get_trust(customer_id: int, lang: str = i18n.DEFAULT):
     con = db.connect()
-    out = extras.trust(con, customer_id)
+    out = extras.trust(con, customer_id, i18n.norm_lang(lang))
     con.close()
     return out
 
@@ -331,9 +369,9 @@ def get_reorder():
 
 
 @app.get("/api/reminder/{customer_id}")
-def get_reminder(customer_id: int):
+def get_reminder(customer_id: int, lang: str = i18n.DEFAULT):
     con = db.connect()
-    out = extras.reminder(con, customer_id, shop()["name"], shop()["upi"])
+    out = extras.reminder(con, customer_id, shop()["name"], shop()["upi"], i18n.norm_lang(lang))
     con.close()
     if not out:
         raise HTTPException(404, "Is customer ka kuch baaki nahi hai")

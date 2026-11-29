@@ -2,6 +2,8 @@
 import { ref, watch } from 'vue'
 import { api, rupee } from '../api.js'
 import { store } from '../store.js'
+import { i18n, meta, t, unitName } from '../i18n.js'
+import { itemName } from '../ui.js'
 
 const reorder = ref([])
 const failed = ref(false)
@@ -14,46 +16,46 @@ const low = i => i.stock <= i.min_stock
 const expiring = i => store.data.expiring.includes(i.name)
 // The bar shows stock against twice the minimum, with the minimum marked.
 const pct = i => `${Math.max(0, Math.min(100, (i.stock / Math.max(1, i.min_stock * 2)) * 100))}%`
-const fmtDate = d => new Date(d + 'T00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
+const fmtDate = d => new Date(d + 'T00:00').toLocaleDateString(meta().intl, { day: 'numeric', month: 'short' })
 </script>
 
 <template>
   <section class="card">
     <div class="card-head">
-      <h2>Kya mangwana hai</h2>
-      <span class="muted">7 din ki bikri ke hisaab se</span>
+      <h2>{{ t('sk_reorder_title') }}</h2>
+      <span class="muted">{{ t('sk_reorder_sub') }}</span>
     </div>
     <ul v-if="reorder.length" class="rows">
       <li v-for="r in reorder" :key="r.item_id">
         <span class="row-main">
-          <span class="row-title">{{ r.name }}</span>
-          <span class="row-sub">Bacha {{ r.stock }} {{ r.unit }} · {{ r.days_left != null ? `${r.days_left} din ka` : 'bikri nahi hui' }}</span>
+          <span class="row-title">{{ itemName(r.name) }}</span>
+          <span class="row-sub">{{ t('sk_left', { n: r.stock, unit: unitName(r.unit) }) }} · {{ r.days_left != null ? t('sk_days', { n: r.days_left }) : t('sk_no_sales') }}</span>
         </span>
-        <span class="row-amt">{{ r.suggest_qty }} {{ r.unit }}</span>
+        <span class="row-amt">{{ r.suggest_qty }} {{ unitName(r.unit) }}</span>
       </li>
     </ul>
-    <p v-else-if="failed" class="empty">Net aane par dikhaunga.</p>
-    <p v-else class="empty">Abhi kuch mangwane ki zaroorat nahi.</p>
+    <p v-else-if="failed" class="empty">{{ t('sk_offline') }}</p>
+    <p v-else class="empty">{{ t('sk_no_reorder') }}</p>
   </section>
 
   <section class="card">
     <div class="card-head">
-      <h2>Stock</h2>
-      <span class="muted">{{ store.data.items.length }} saaman</span>
+      <h2>{{ t('sk_title') }}</h2>
+      <span class="muted">{{ t('sk_count', { n: store.data.items.length }) }}</span>
     </div>
     <ul class="rows">
       <li v-for="i in store.data.items" :key="i.id">
         <span class="row-main">
-          <span class="row-title">{{ i.name }} <span class="muted price">{{ rupee(i.price) }}/{{ i.unit }}</span></span>
+          <span class="row-title">{{ itemName(i.name) }} <span class="muted price">{{ rupee(i.price) }}/{{ unitName(i.unit) }}</span></span>
           <span class="bar-line">
             <span class="track meter" :class="{ bad: low(i) }"><i :style="{ width: pct(i) }"></i><b class="min" aria-hidden="true"></b></span>
-            <span class="row-sub num">{{ i.stock }} / kam se kam {{ i.min_stock }} {{ i.unit }}</span>
+            <span class="row-sub num">{{ t('sk_min', { n: i.stock, min: i.min_stock, unit: unitName(i.unit) }) }}</span>
           </span>
         </span>
         <span class="flags">
-          <span v-if="i.stock <= 0" class="tag bad">Khatam</span>
-          <span v-else-if="low(i)" class="tag bad">Kam hai</span>
-          <span v-if="expiring(i)" class="tag warn">Expiry {{ fmtDate(i.expiry) }}</span>
+          <span v-if="i.stock <= 0" class="tag bad">{{ t('sk_out') }}</span>
+          <span v-else-if="low(i)" class="tag bad">{{ t('sk_low') }}</span>
+          <span v-if="expiring(i)" class="tag warn">{{ t('sk_expiry', { date: fmtDate(i.expiry) }) }}</span>
         </span>
       </li>
     </ul>

@@ -3,23 +3,25 @@
 import { computed } from 'vue'
 import { store } from '../store.js'
 import { rupee } from '../api.js'
+import { t } from '../i18n.js'
+import { itemName } from '../ui.js'
 
 const total = computed(() => store.data.dues.reduce((s, d) => s + d.due, 0))
 const old = computed(() => store.data.dues.filter(d => d.oldest_days > 30).length)
 const kpis = computed(() => [
-  { to: 'khata', label: 'Kul baaki', value: rupee(total.value),
-    sub: `${store.data.dues.length} customer` + (old.value ? ` · ${old.value} purane` : ''), bad: old.value > 0 },
-  { to: 'stock', label: 'Kam stock', value: store.data.low.length,
-    sub: store.data.low.slice(0, 2).join(', ') || 'Sab theek', bad: store.data.low.length > 0 },
-  { to: 'stock', label: 'Jaldi expire', value: store.data.expiring.length,
-    sub: store.data.expiring.slice(0, 2).join(', ') || '7 din mein kuch nahi', bad: store.data.expiring.length > 0 },
-  { to: 'audit', label: 'Saved awaaz', value: store.queued,
-    sub: store.queued ? 'Net aane par likhunga' : 'Sab likha gaya', bad: false, warn: store.queued > 0 }
+  { to: 'khata', label: t('k_total'), value: rupee(total.value),
+    sub: t('k_customers', { n: store.data.dues.length }) + (old.value ? ` · ${t('k_old', { n: old.value })}` : ''), bad: old.value > 0 },
+  { to: 'stock', label: t('k_low'), value: store.data.low.length,
+    sub: store.data.low.slice(0, 2).map(itemName).join(', ') || t('k_ok'), bad: store.data.low.length > 0 },
+  { to: 'stock', label: t('k_exp'), value: store.data.expiring.length,
+    sub: store.data.expiring.slice(0, 2).map(itemName).join(', ') || t('k_exp_none'), bad: store.data.expiring.length > 0 },
+  { to: 'audit', label: t('k_saved'), value: store.queued,
+    sub: store.queued ? t('k_saved_sub') : t('k_saved_none'), bad: false, warn: store.queued > 0 }
 ])
 </script>
 
 <template>
-  <nav class="kpis" aria-label="Dukaan ke number">
+  <nav class="kpis" :aria-label="t('k_aria')">
     <router-link v-for="k in kpis" :key="k.label" :to="{ name: k.to }" class="kpi" :class="{ bad: k.bad, warn: k.warn }">
       <span class="label">{{ k.label }}</span>
       <span class="value num">{{ k.value }}</span>

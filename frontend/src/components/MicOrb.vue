@@ -7,6 +7,7 @@ import { blobToWav16k } from '../audio.js'
 import { store, show, handleText, saveForLater } from '../store.js'
 import { isOfflineError } from '../offline.js'
 import Icon from './Icon.vue'
+import { meta, t } from '../i18n.js'
 
 const MAX_MS = 60000  // a recording stops by itself after a minute
 const phase = ref('idle')  // idle | rec | thinking
@@ -15,9 +16,9 @@ const canvas = ref(null)
 let recorder = null, chunks = [], stream = null, timer = null, stopTimer = null, raf = 0, audioCtx = null
 
 const hint = computed(() => ({
-  idle: store.status.wispr_configured ? 'Tap karke bolein' : 'Tap karke bolein (browser mic)',
-  rec: 'Bol rahe hain… dobara tap karke roken',
-  thinking: 'Samajh raha hoon…'
+  idle: store.status.wispr_configured ? t('mic_idle') : t('mic_idle_browser'),
+  rec: t('mic_rec'),
+  thinking: t('mic_thinking')
 }[phase.value]))
 const time = computed(() => `${Math.floor(seconds.value / 60)}:${String(seconds.value % 60).padStart(2, '0')}`)
 
@@ -63,7 +64,7 @@ async function start() {
     let wav = null
     try {
       wav = await blobToWav16k(new Blob(chunks))
-      const r = await api('/api/transcribe', { audio: wav, languages: ['hi', 'en'] })
+      const r = await api('/api/transcribe', { audio: wav, languages: meta().wispr })
       await handleText(r.text)
     } catch (err) {
       // No internet: keep the recording on the phone; Wispr Flow writes it up when the net is back.
@@ -84,11 +85,10 @@ async function start() {
 
 function browserSpeech() {  // no-key fallback: the browser's own recogniser (may use the browser vendor's service)
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition
-  if (!SR) return show('Is browser mein mic se likhna nahi chalta. Neeche type karein ya Chrome kholein.')
-  const r = new SR(); r.lang = 'hi-IN'; r.interimResults = false
+  if (!SR) return show(t('mic_err_no_sr'))
+  const r = new SR(); r.lang = meta().stt; r.interimResults = false
   r.onresult = e => handleText(e.results[0][0].transcript)
-  r.onerror = e => show(e.error === 'network' ? 'Internet nahi hai. Neeche type karein, entry save ho jayegi.'
-    : e.error === 'not-allowed' ? 'Mic allow karein (localhost ya https par chalta hai).' : 'Awaaz samajh nahi aayi. Dobara bolein.')
+  r.onerror = e => show(e.error === 'network' ? t('mic_err_net') : e.error === 'not-allowed' ? t('mic_err_perm') : t('mic_err_unheard'))
   r.onend = () => { phase.value = 'idle' }
   phase.value = 'rec'; seconds.value = 0
   r.start()
@@ -99,7 +99,7 @@ async function tap() {
   if (recorder && recorder.state === 'recording') { recorder.stop(); return }
   if (phase.value === 'rec') return  // browser recogniser stops by itself
   if (!store.status.wispr_configured) return browserSpeech()
-  try { await start() } catch { cleanup(); phase.value = 'idle'; show('Mic allow karein (localhost ya https par chalta hai).') }
+  try { await start() } catch { cleanup(); phase.value = 'idle'; show(t('mic_err_perm')) }
 }
 
 onBeforeUnmount(() => { if (recorder && recorder.state === 'recording') recorder.stop(); cleanup() })
@@ -108,7 +108,7 @@ onBeforeUnmount(() => { if (recorder && recorder.state === 'recording') recorder
 <template>
   <div class="orb-wrap">
     <button class="orb" :class="phase" @click="tap" :aria-pressed="phase === 'rec'"
-            :aria-label="phase === 'rec' ? 'Recording roken' : 'Bolne ke liye tap karein'">
+            :aria-label="phase === 'rec' ? t('mic_aria_stop') : t('mic_aria_tap')">
       <Icon :name="phase === 'rec' ? 'stop' : 'mic'" :size="phase === 'rec' ? 30 : 40" />
     </button>
     <div class="under" aria-live="polite">

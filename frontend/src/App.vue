@@ -2,7 +2,7 @@
 import { ref, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { api } from './api.js'
-import { store, EXAMPLES, loadStatus, refresh, startQueue, handleText } from './store.js'
+import { store, loadStatus, refresh, startQueue, handleText } from './store.js'
 import { initMitthu } from './assistant/mitthu.js'
 import { net, saveSnapshot, loadSnapshot } from './ui.js'
 import MicOrb from './components/MicOrb.vue'
@@ -10,6 +10,9 @@ import ReadBack from './components/ReadBack.vue'
 import MitthuBar from './components/MitthuBar.vue'
 import KpiStrip from './components/KpiStrip.vue'
 import Icon from './components/Icon.vue'
+import LangPicker from './components/LangPicker.vue'
+import { i18n, meta, t } from './i18n.js'
+import { voiceMissing } from './speech.js'
 
 const router = useRouter()
 initMitthu(router)
@@ -21,7 +24,7 @@ router.afterEach((to, from) => {
 })
 const typed = ref('')
 const stale = ref(false)  // showing the last saved copy because the server could not be reached
-const TABS = [['khata', 'Khata', 'khata'], ['stock', 'Stock', 'stock'], ['audit', 'Audit', 'audit'], ['report', 'Report', 'report']]
+const TABS = ['khata', 'stock', 'audit', 'report']
 const send = () => { if (typed.value.trim()) { handleText(typed.value); typed.value = '' } }
 
 async function load() {
@@ -39,7 +42,7 @@ watch(() => store.version, () => { if (!stale.value) saveSnapshot(store.status, 
 const onVisible = () => { if (!document.hidden) load() }
 
 async function resetDemo() {
-  if (!window.confirm('Demo dukaan ko shuru se load karein? Abhi ki saari entries hat jayengi.')) return
+  if (!window.confirm(t('demo_confirm'))) return
   await api('/api/demo/reset', {}); await load()
 }
 
@@ -48,11 +51,12 @@ onMounted(async () => {
   startQueue()
   document.addEventListener('visibilitychange', onVisible)
   window.addEventListener('online', load)
+  document.documentElement.lang = meta().stt.split('-')[0]
 })
 </script>
 
 <template>
-  <a class="skip" href="#screen">Seedha screen par jaayein</a>
+  <a class="skip" href="#screen">{{ t('skip') }}</a>
   <header class="top">
     <div class="brand">
       <svg class="mark" viewBox="0 0 32 32" width="32" height="32" aria-hidden="true">
@@ -61,35 +65,37 @@ onMounted(async () => {
       </svg>
       <div>
         <p class="name" translate="no">VyapaarVaani</p>
-        <p class="shop">{{ store.status.shop || 'Dukaan' }}</p>
+        <p class="shop">{{ store.status.shop || t('shop') }}</p>
       </div>
     </div>
     <div class="status">
+      <LangPicker />
       <span class="pill" :class="{ off: !net.online || stale }">
-        <Icon :name="net.online && !stale ? 'wifi' : 'offline'" :size="14" />{{ net.online && !stale ? 'Online' : 'Offline' }}
+        <Icon :name="net.online && !stale ? 'wifi' : 'offline'" :size="14" />{{ net.online && !stale ? t('online') : t('offline') }}
       </span>
-      <span class="pill" :title="store.status.wispr_configured ? 'Awaaz Wispr Flow se likhi jaati hai' : 'Wispr Flow key set nahi; browser ka mic chalega'">
-        <Icon name="mic" :size="14" />{{ store.status.wispr_configured ? 'Wispr Flow' : 'Browser mic' }}
+      <span class="pill engine" :title="store.status.wispr_configured ? t('voice_wispr_title') : t('voice_browser_title')">
+        <Icon name="mic" :size="14" />{{ store.status.wispr_configured ? t('voice_wispr') : t('voice_browser') }}
       </span>
-      <span v-if="store.queued" class="pill queued">{{ store.queued }} saved</span>
+      <span v-if="store.queued" class="pill queued">{{ t('n_saved', { n: store.queued }) }}</span>
     </div>
   </header>
 
-  <p v-if="stale" class="banner" role="status">Server se jud nahi paaya. Pichla data dikh raha hai. Jo bolenge, save ho jayega.</p>
+  <p v-if="stale" class="banner" role="status">{{ t('stale_banner') }}</p>
 
   <div class="layout">
-    <aside class="voice" aria-label="Bolo aur likho">
+    <aside class="voice" :aria-label="t('ask_title')">
       <section class="card speak">
-        <h1 class="ask">Bolo, main likh lunga</h1>
+        <h1 class="ask">{{ t('ask_title') }}</h1>
         <MicOrb />
         <form class="field" @submit.prevent="send">
-          <label class="sr-only" for="entry">Entry type karein</label>
-          <input id="entry" name="entry" type="text" v-model="typed" placeholder="Ya type karein: Sharma ji ka 500 udhari…" autocomplete="off" enterkeyhint="send">
-          <button class="btn" type="submit">Bhejo</button>
+          <label class="sr-only" for="entry">{{ t('entry_label') }}</label>
+          <input id="entry" name="entry" type="text" v-model="typed" :placeholder="t('entry_placeholder')" autocomplete="off" enterkeyhint="send">
+          <button class="btn" type="submit">{{ t('send') }}</button>
         </form>
         <div class="chips try">
-          <button v-for="e in EXAMPLES" :key="e" class="chip" type="button" @click="handleText(e)">{{ e }}</button>
+          <button v-for="e in t('examples')" :key="e" class="chip" type="button" @click="handleText(e)">{{ e }}</button>
         </div>
+        <p v-if="voiceMissing()" class="novoice" role="note">{{ t('no_voice', { lang: meta().label }) }}</p>
         <ReadBack />
       </section>
       <MitthuBar />
@@ -97,17 +103,17 @@ onMounted(async () => {
 
     <main id="screen" class="screens" tabindex="-1">
       <KpiStrip />
-      <nav class="tabs" aria-label="Screens">
-        <router-link v-for="[n, label, icon] in TABS" :key="n" :to="{ name: n }" class="tab">
-          <Icon :name="icon" :size="20" /><span>{{ label }}</span>
+      <nav class="tabs" :aria-label="t('k_aria')">
+        <router-link v-for="n in TABS" :key="n" :to="{ name: n }" class="tab">
+          <Icon :name="n" :size="20" /><span>{{ t(`tab_${n}`) }}</span>
         </router-link>
       </nav>
       <router-view v-slot="{ Component }">
         <Transition name="fade" mode="out-in"><div :key="$route.fullPath"><component :is="Component" /></div></Transition>
       </router-view>
       <footer class="foot">
-        <span>Har number dukaan ke apne hisaab se. Koi entry “haan” ke bina nahi likhi jaati.</span>
-        <button v-if="store.status.demo_mode" class="link-btn" @click="resetDemo"><Icon name="refresh" :size="14" /> Demo data reset</button>
+        <span>{{ t('footer') }}</span>
+        <button v-if="store.status.demo_mode" class="link-btn" @click="resetDemo"><Icon name="refresh" :size="14" /> {{ t('demo_reset') }}</button>
       </footer>
     </main>
   </div>
@@ -122,11 +128,12 @@ onMounted(async () => {
 .mark { flex: none; }
 .name { font-weight: 800; font-size: 18px; letter-spacing: .01em; }
 .shop { font-size: 12.5px; opacity: .75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.status { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.status { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
 .pill { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; border-radius: 99px; font-size: 12.5px;
   font-weight: 600; background: rgba(255, 255, 255, .12); color: #fff; white-space: nowrap; }
 .pill.off { background: #fff; color: var(--bad); }
 .pill.queued { background: var(--hue); color: var(--ink); }
+.novoice { margin: 0; padding: 8px 12px; border-radius: 10px; background: var(--rule); color: var(--muted); font-size: 13px; }
 .banner { margin: 0; padding: 10px 20px; background: var(--hue-100); color: var(--hue-700); font-size: 14px; font-weight: 600; }
 
 .layout { max-width: 1240px; margin: 0 auto; padding: 16px 16px 96px; display: grid; gap: 16px; }
@@ -156,5 +163,6 @@ onMounted(async () => {
   .tab.router-link-active { background: var(--hue-100); color: var(--ink); }
   .tab.router-link-active::before { display: none; }
 }
-@media (max-width: 480px) { .top { padding-left: 16px; padding-right: 16px; } .status .pill:nth-child(2) { display: none; } }
+@media (max-width: 560px) { .top { padding-left: 16px; padding-right: 16px; } .status .pill.engine { display: none; } }
+@media (max-width: 400px) { .shop { display: none; } .status .pill:not(.queued):not(.off) { display: none; } }
 </style>

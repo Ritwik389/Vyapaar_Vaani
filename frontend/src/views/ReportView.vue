@@ -4,16 +4,18 @@ import { api, rupee } from '../api.js'
 import { store } from '../store.js'
 import { speak } from '../speech.js'
 import Icon from '../components/Icon.vue'
+import { i18n, t, unitName } from '../i18n.js'
+import { itemName } from '../ui.js'
 
 const r = ref(null)
 const failed = ref(false)
 async function load() {
-  try { r.value = await api('/api/report'); failed.value = false } catch { failed.value = true }
+  try { r.value = await api(`/api/report?lang=${i18n.lang}`); failed.value = false } catch { failed.value = true }
 }
-watch(() => store.version, load, { immediate: true })
+watch(() => [store.version, i18n.lang], load, { immediate: true })
 
 // A change is good when dues go down. Colour says good or bad, the sign says up or down.
-const change = (v, money = true) => (v === 0 ? 'baseline jaisa' : `${v > 0 ? '+' : '−'}${money ? rupee(Math.abs(v)) : Math.abs(v)} baseline se`)
+const change = (v, money = true) => (v === 0 ? t('rp_same') : t('rp_change', { v: `${v > 0 ? '+' : '−'}${money ? rupee(Math.abs(v)) : Math.abs(v)}` }))
 const tone = v => (v < 0 ? 'good' : v > 0 ? 'bad' : '')
 const pct = v => (v == null ? '—' : `${v}%`)
 const topMax = computed(() => Math.max(1, ...(r.value?.top_selling || []).map(t => t.qty)))
@@ -22,54 +24,54 @@ const topMax = computed(() => Math.max(1, ...(r.value?.top_selling || []).map(t 
 <template>
   <section v-if="r" class="card">
     <div class="card-head">
-      <h2>Hisaab</h2>
-      <button class="btn small" @click="speak(r.speak)"><Icon name="speaker" :size="18" /> Hisaab sunao</button>
+      <h2>{{ t('rp_title') }}</h2>
+      <button class="btn small" @click="speak(r.say || r.speak)"><Icon name="speaker" :size="18" /> {{ t('rp_speak') }}</button>
     </div>
     <p class="lead">{{ r.speak }}</p>
     <div class="hero">
       <div>
-        <span class="label">Kul baaki</span>
+        <span class="label">{{ t('rp_total') }}</span>
         <span class="big num">{{ rupee(r.outstanding) }}</span>
         <span class="delta" :class="tone(r.change.outstanding)">{{ change(r.change.outstanding) }}</span>
       </div>
       <div>
-        <span class="label">30 din se purana</span>
+        <span class="label">{{ t('rp_old') }}</span>
         <span class="big num">{{ rupee(r.aged_30_plus) }}</span>
         <span class="delta" :class="tone(r.change.aged_30_plus)">{{ change(r.change.aged_30_plus) }}</span>
       </div>
     </div>
     <dl class="grid">
-      <div><dt>Baaki wale customer</dt><dd class="num">{{ r.customers_owing }}</dd></div>
-      <div><dt>Wasooli mein average</dt><dd class="num">{{ r.avg_days_to_collect == null ? '—' : `${r.avg_days_to_collect} din` }}</dd></div>
-      <div><dt>Customer ne confirm kiya</dt><dd class="num">{{ pct(r.udhari_confirmed_pct) }}</dd></div>
-      <div><dt>UPI se aaye paise</dt><dd class="num">{{ pct(r.upi_payment_pct) }}</dd></div>
-      <div><dt>Cancel (30 din)</dt><dd class="num">{{ r.voided_30d }}</dd></div>
-      <div><dt>Kam stock</dt><dd class="num">{{ r.low_stock.length }}</dd></div>
+      <div><dt>{{ t('rp_owing') }}</dt><dd class="num">{{ r.customers_owing }}</dd></div>
+      <div><dt>{{ t('rp_avg') }}</dt><dd class="num">{{ r.avg_days_to_collect == null ? '—' : t('rp_days', { n: r.avg_days_to_collect }) }}</dd></div>
+      <div><dt>{{ t('rp_confirm') }}</dt><dd class="num">{{ pct(r.udhari_confirmed_pct) }}</dd></div>
+      <div><dt>{{ t('rp_upi') }}</dt><dd class="num">{{ pct(r.upi_payment_pct) }}</dd></div>
+      <div><dt>{{ t('rp_cancel') }}</dt><dd class="num">{{ r.voided_30d }}</dd></div>
+      <div><dt>{{ t('rp_low') }}</dt><dd class="num">{{ r.low_stock.length }}</dd></div>
     </dl>
   </section>
   <section v-if="r" class="card">
-    <div class="card-head"><h2>Is hafte sabse zyada bika</h2><span class="muted">bikri + udhari</span></div>
+    <div class="card-head"><h2>{{ t('rp_top_title') }}</h2><span class="muted">{{ t('rp_top_sub') }}</span></div>
     <ul v-if="r.top_selling.length" class="rows">
-      <li v-for="t in r.top_selling" :key="t.name">
+      <li v-for="s in r.top_selling" :key="s.name">
         <span class="row-main">
-          <span class="row-title">{{ t.name }}</span>
-          <span class="track hue sell"><i :style="{ width: `${(t.qty / topMax) * 100}%` }"></i></span>
+          <span class="row-title">{{ itemName(s.name) }}</span>
+          <span class="track hue sell"><i :style="{ width: `${(s.qty / topMax) * 100}%` }"></i></span>
         </span>
-        <span class="row-amt">{{ t.qty }} {{ t.unit }}</span>
+        <span class="row-amt">{{ s.qty }} {{ unitName(s.unit) }}</span>
       </li>
     </ul>
-    <p v-else class="empty">Is hafte koi bikri nahi.</p>
+    <p v-else class="empty">{{ t('rp_top_empty') }}</p>
   </section>
   <section v-if="r" class="card">
-    <div class="card-head"><h2>Dhyan dena hai</h2></div>
+    <div class="card-head"><h2>{{ t('rp_watch') }}</h2></div>
     <ul class="rows">
-      <li><span class="row-main"><span class="row-title">Kam stock</span><span class="row-sub">{{ r.low_stock.join(', ') || 'koi nahi' }}</span></span></li>
-      <li><span class="row-main"><span class="row-title">Khatam</span><span class="row-sub">{{ r.out_of_stock.join(', ') || 'koi nahi' }}</span></span></li>
-      <li><span class="row-main"><span class="row-title">7 din mein expire</span><span class="row-sub">{{ r.expiring.join(', ') || 'koi nahi' }}</span></span></li>
+      <li><span class="row-main"><span class="row-title">{{ t('rp_low') }}</span><span class="row-sub">{{ r.low_stock.map(itemName).join(', ') || t('rp_none') }}</span></span></li>
+      <li><span class="row-main"><span class="row-title">{{ t('rp_out') }}</span><span class="row-sub">{{ r.out_of_stock.map(itemName).join(', ') || t('rp_none') }}</span></span></li>
+      <li><span class="row-main"><span class="row-title">{{ t('rp_exp7') }}</span><span class="row-sub">{{ r.expiring.map(itemName).join(', ') || t('rp_none') }}</span></span></li>
     </ul>
   </section>
-  <p v-if="!r && failed" class="card empty">Net aane par report dikhaunga.</p>
-  <p v-if="!r && !failed" class="card empty">Report ban rahi hai…</p>
+  <p v-if="!r && failed" class="card empty">{{ t('rp_offline') }}</p>
+  <p v-if="!r && !failed" class="card empty">{{ t('rp_loading') }}</p>
 </template>
 
 <style scoped>
