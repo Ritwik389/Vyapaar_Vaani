@@ -6,7 +6,7 @@ import math
 from urllib.parse import quote
 
 from . import db, report
-from .i18n import DEFAULT, Money, Name, render
+from .i18n import DEFAULT, Money, Name, html_lang, render
 
 
 def trust(con, customer_id, lang=DEFAULT):
@@ -100,25 +100,28 @@ td.num,th.num{text-align:right}
 """
 
 
-def statement_html(con, customer_id, shop_name):
-    """A printable account statement with a running balance."""
+def statement_html(con, customer_id, shop_name, lang=DEFAULT):
+    """A printable account statement with a running balance, in the chosen language."""
     c = con.execute("SELECT * FROM customers WHERE id=?", (customer_id,)).fetchone()
     if not c:
         return None
+    say = lambda key, **p: html.escape(render(lang, key, **p))  # noqa: E731
+    who = Name(c["name"], c["aliases"])
     rows, bal = [], 0.0
     for t in con.execute("SELECT * FROM txns WHERE customer_id=? AND voided=0 AND kind IN ('udhari','payment')"
                          " ORDER BY ts, id", (customer_id,)):
         bal += t["amount"] if t["kind"] == "udhari" else -t["amount"]
-        rows.append(f"<tr><td>{html.escape(t['ts'][:10])}</td><td>{html.escape(t['kind'])}</td>"
-                    f"<td class=num>{t['amount']:g}</td><td>{'haan' if t['cust_confirmed'] else ''}</td>"
+        rows.append(f"<tr><td>{html.escape(t['ts'][:10])}</td><td>{say('st_' + t['kind'])}</td>"
+                    f"<td class=num>{t['amount']:g}</td><td>{say('st_yes') if t['cust_confirmed'] else ''}</td>"
                     f"<td class=num>{bal:g}</td></tr>")
-    return (f"<!doctype html><html lang=hi><head><meta charset=utf-8>"
+    return (f"<!doctype html><html lang={html_lang(lang)}><head><meta charset=utf-8>"
             f"<meta name=viewport content='width=device-width,initial-scale=1'>"
-            f"<title>Statement - {html.escape(c['name'])}</title><style>{PAGE_CSS}</style></head><body>"
+            f"<meta name=robots content=noindex>"
+            f"<title>{say('st_page_title', who=who)}</title><style>{PAGE_CSS}</style></head><body>"
             f"<main class=sheet><p class=eyebrow>{html.escape(shop_name)}</p>"
-            f"<h1>Khata: {html.escape(c['name'])}</h1>"
-            f"<table><tr><th>Date</th><th>Type</th><th class=num>Amount</th><th>Customer confirmed</th>"
-            f"<th class=num>Balance</th></tr>{''.join(rows)}</table>"
-            f"<div class=total><span>Baaki</span><b>₹{bal:g}</b></div>"
-            f"<p class='muted small'>Cancelled entries are not shown; see the audit log.</p>"
-            f"<button class=print onclick='window.print()'>Print / PDF</button></main></body></html>")
+            f"<h1>{say('st_title', who=who)}</h1>"
+            f"<table><tr><th>{say('st_date')}</th><th>{say('st_type')}</th><th class=num>{say('st_amount')}</th>"
+            f"<th>{say('st_confirmed')}</th><th class=num>{say('st_balance')}</th></tr>{''.join(rows)}</table>"
+            f"<div class=total><span>{say('st_due')}</span><b>₹{bal:g}</b></div>"
+            f"<p class='muted small'>{say('st_note')}</p>"
+            f"<button class=print onclick='window.print()'>{say('st_print')}</button></main></body></html>")

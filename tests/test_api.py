@@ -142,10 +142,13 @@ def test_reminder_is_a_prefilled_whatsapp_link_and_404_when_nothing_due():
 
 
 def test_statement_page_shows_running_balance_and_escapes_names():
-    cid = next(d["customer_id"] for d in client.get("/api/state").json()["dues"] if d["name"] == "Raju")
-    r = client.get(f"/statement/{cid}")
+    state = client.get("/api/state").json()
+    cid = next(d["customer_id"] for d in state["dues"] if d["name"] == "Raju")
+    link = next(c["statement"] for c in state["customers"] if c["id"] == cid)
+    r = client.get(link)
     assert r.status_code == 200 and "Raju" in r.text and "Balance" in r.text
-    assert client.get("/statement/99999").status_code == 404
+    assert client.get("/s/not-a-real-token").status_code == 404
+    assert client.get(f"/statement/{cid}").status_code == 404  # counting ids no longer finds statements
 
 
 # ---- Offline voice queue ----

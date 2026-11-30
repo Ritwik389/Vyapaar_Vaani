@@ -2,12 +2,28 @@
 
 The spec (`VyapaarVaani_v2_offline.md`, section 20) is the source of truth. This file lists every place where the code differs from it, and why. These files are byte-for-byte the same as the spec:
 
-- `frontend/src/api.js`, `audio.js`, `router.js`, `assistant/vad.js`
+- `frontend/src/audio.js`, `router.js`, `assistant/vad.js`
 - `frontend/package.json`, `vite.config.js`
-- `tests/test_api.py`, `tests/test_parser.py`
+- `tests/test_parser.py`
 - `frontend/src/offline.test.js`, `frontend/src/assistant/intents.test.js`
 
 The spec's own tests still pass unchanged, so default (Hinglish) behaviour is the same as the spec's.
+
+## AI understanding, translated customer pages and privacy (added on request)
+
+No visible change to the app's screens. Hinglish customer and statement pages read word for word as before.
+
+| Change | Where | Why |
+|---|---|---|
+| Cloud AI → edge AI → rules | `app/nlu.py`, `app/main.py` | Better understanding when online (free phrasing, "dhai sau"), still works with no internet (Ollama on the shop's machine), and the rules remain the final fallback. The model only extracts; code validates, matches names and does arithmetic. |
+| Cloud privacy | `app/nlu.py` | Customer names masked as "Customer A", phone-like numbers masked, no customer list, balances or history sent. |
+| Mitthu AI fallback | `app/main.py` (`/api/command`), `assistant/mitthu.js` | Commands the word rules miss go to the AI tiers. It can only navigate, read or ask; never confirm or cancel. |
+| Customer confirm page and statement in eleven languages | `app/i18n.py`, `app/main.py`, `app/extras.py`, `app/db.py` | The page follows the language of the WhatsApp message (`txns.lang`), or `?lang=`. |
+| Server messages in the owner's language | `app/main.py`, `store.js`, `MicOrb.vue`, `mitthu.js` | Errors such as "recording too long" or "draft expired" now follow `lang`. |
+| Statement links by token | `/s/{token}`, `CustomerView.vue`, `tests/test_api.py` | `/statement/{id}` let anyone count through every customer's history. The test now uses the token link. |
+| Optional owner PIN | `app/main.py`, `frontend/src/api.js` | Locks the ledger and APIs; asks once per device. Off by default so demos are unchanged. |
+| Phone numbers kept server-side | `app/main.py` | The browser never needed them. |
+| Longer confirm tokens | `app/db.py` | 9 random bytes instead of 6. |
 
 ## Languages and voice (added on request)
 

@@ -221,7 +221,21 @@ sequenceDiagram
     API->>DB: Mark customer-confirmed, write audit
 ```
 
-**Parsing.** `app/parser.py` is fully deterministic and needs no API key:
+**Understanding: cloud AI, then edge AI, then rules.** `app/nlu.py` tries three tiers and uses the first usable answer. Every tier is optional; with none configured the app behaves exactly as the rule-based version.
+
+| Tier | Needs | When it is used |
+|---|---|---|
+| Cloud AI | Internet and a free `HF_TOKEN` (or any OpenAI-compatible key) | Best quality: free phrasing in any of the eleven languages, number words such as "dhai sau" (250) and "dedh kilo" (1.5) |
+| Edge AI | Ollama on the shop's own machine (`docker compose --profile edge up`) | No internet, or the cloud tier is down or rate limited |
+| Rules | Nothing | Always available, and the final fallback |
+
+- **The model only reads; code decides.** Every value the model returns is checked against a fixed list (kind, query, unit, payment mode), names are matched to the shop's own customers and items with the same fuzzy matcher the rules use, and quantity × price is computed in code.
+- **No invented numbers.** If the owner said digits, the model's amount and quantity must be numbers that are actually in the sentence (or quantity × price); otherwise the rules answer instead.
+- **Nothing is saved without the owner's "haan".** AI drafts go through the same read-back and confirmation as before.
+- **Privacy.** The cloud tier never receives the customer list, phone numbers, balances or history. Customer names in the sentence are replaced with "Customer A", "Customer B" before sending and mapped back on the server; digit runs that look like phone numbers are masked. Answers to questions are still computed from the local database. The edge tier runs on the shop's machine, so it may see the customer list.
+- **Offline behaviour.** A tier that fails to connect is skipped for 60 seconds, so working without internet never waits on timeouts. Each reply carries `engine` (`cloud`, `edge` or `rules`), and the audit log records it.
+
+**Rules parser.** `app/parser.py` is fully deterministic and needs no API key:
 1. It tokenises the transcript and converts Devanagari digits.
 2. It maps known Hindi words such as उधारी → *udhari*, and transliterates other Devanagari words, so शर्मा becomes *sharmaa*.
 3. It reads Hindi number words, so "paanch sau pachaas" becomes 550.
@@ -377,7 +391,7 @@ Trust scores, reorder suggestions, reminders and statements are computed from th
 
 | Method | Endpoint | Purpose |
 |---|---|---|
-| `GET` | `/api/status` | Whether the voice key and UPI id are configured, shop name, assistant name, demo mode |
+| `GET` | `/api/status` | Whether the voice key and UPI id are configured, shop name, assistant name, demo mode, which AI tiers are on (`nlu`), whether a PIN is required |
 | `POST` | `/api/transcribe` | Audio (base64 16 kHz WAV) to text through Wispr Flow. Returns `503 key_not_set`, `503 offline`, `413 too_long` or `429 rate_limited` when applicable |
 | `POST` | `/api/parse` | Text to a draft with read-back and optional credit caution, a clarifying question, or a spoken answer. Optional `spoken_at` for offline entries and `lang` (one of the eleven codes) for the reply language. Replies carry `text` and a spoken form `say` |
 | `POST` | `/api/commit` | Saves a confirmed draft, updates stock, writes the audit record, returns the WhatsApp link |
@@ -389,9 +403,11 @@ Trust scores, reorder suggestions, reminders and statements are computed from th
 | `GET` | `/api/trust/{customer_id}?lang=` | Trust score, suggested limit and reasons in the chosen language |
 | `GET` | `/api/reorder` | Items to order with suggested quantity and days of stock left |
 | `GET` | `/api/reminder/{customer_id}?lang=` | Pre-filled WhatsApp reminder in the chosen language (404 if nothing is due) |
+| `POST` | `/api/command` | A Mitthu command its word rules missed, understood by the AI tiers. Can only navigate, read the summary or pass a question on; never confirms or cancels |
+| `POST` | `/api/login` | Owner PIN login (only when `OWNER_PIN` is set); rate limited to 5 tries per minute |
 | `POST` | `/api/demo/reset` | Reloads the demo shop (only when `DEMO_MODE=1`; otherwise 404) |
-| `GET` | `/statement/{customer_id}` | Printable account statement |
-| `GET` / `POST` | `/c/{token}` | The customer's own confirmation page |
+| `GET` | `/s/{token}?lang=` | Printable account statement in the chosen language, by an unguessable per-customer link |
+| `GET` / `POST` | `/c/{token}?lang=` | The customer's own confirmation page, in the language of the WhatsApp message (or `lang`) |
 | `GET` | `/sw.js` | Service worker (served from the root so it can control the app) |
 
 ## 13. Technology Stack
@@ -465,6 +481,13 @@ All settings are optional and are listed with placeholders in [`.env.example`](.
 | `TZ` | `Asia/Kolkata` | Time zone for ledger timestamps. |
 | `PORT` | `3000` | Listen port inside the image (set automatically by most hosts). |
 | `DB_PATH` | `data/vyapaarvaani.db` | SQLite location when running without Docker. |
+| `HF_TOKEN` / `LLM_API_KEY` | not set | Turns on the cloud AI tier. A free Hugging Face token works with the default endpoint. |
+| `LLM_BASE_URL` | `https://router.huggingface.co/v1` | Any OpenAI-compatible chat API (Groq, Gemini, OpenRouter...). |
+| `LLM_MODEL` | `meta-llama/Llama-3.3-70B-Instruct` | Model for the cloud tier. |
+| `LLM_PER_MIN` | `30` | Cloud AI calls per client IP per minute; over it, the edge AI or the rules answer. |
+| `LOCAL_LLM_URL` | not set | Turns on the edge AI tier, e.g. `http://ollama:11434/v1` with `docker compose --profile edge up`. |
+| `LOCAL_LLM_MODEL` | `qwen2.5:3b` | Model for the edge tier. |
+| `OWNER_PIN` | not set | When set, the ledger, APIs and statements need the PIN once per device. Customer confirm links stay open. |
 
 ## 16. Deployment
 
@@ -475,12 +498,12 @@ The same image runs on any container host that terminates HTTPS, for example Ren
 3. Set `PUBLIC_URL` to the service's HTTPS address. Optionally set `WISPR_API_KEY`, `SHOP_UPI_ID`, `SHOP_NAME`, and `DEMO_MODE=1` for a public demonstration.
 4. Uvicorn runs with proxy headers enabled, so customer links are generated with `https://` behind the host's TLS proxy.
 
-> **Note.** The prototype is single-shop and has no authentication. A public deployment should contain demonstration data only, never real customer phone numbers.
+> **Note.** Set `OWNER_PIN` before putting real customers on a public URL. Without it (the default, for demos) anyone with the address can read the ledger, and the server logs a warning at start-up.
 
 ## 17. Testing and Quality Assurance
 
 ```bash
-.venv/bin/python -m pytest tests -q     # 71 backend tests
+.venv/bin/python -m pytest tests -q     # 102 backend tests
 cd frontend && npm ci && npm test       # 31 front-end tests
 ```
 
@@ -490,6 +513,8 @@ cd frontend && npm ci && npm test       # 31 front-end tests
 | `tests/test_api.py` | 20 | End-to-end API flow, stock effects, voiding, customer page, queries, report, trust, reorder, reminder, statement, offline `spoken_at` |
 | `tests/test_hardening.py` | 13 | Placeholder keys, HTML escaping, duplicate names, bounded drafts, rate limit, audio cap, `PUBLIC_URL`, demo reset, stock clamping |
 | `tests/test_devanagari.py` | 5 | Hindi in Devanagari: transliteration, names, items, queries |
+| `tests/test_nlu.py` | 13 | Cloud → edge → rules order, word numbers, no invented amounts, circuit breaker, JSON-mode fallback, new and existing names, Mitthu commands never confirm, **the cloud request contains no customer names, phones or customer list** |
+| `tests/test_pages_privacy.py` | 18 | Confirm and statement pages in all eleven languages, Hinglish pages unchanged, translated server messages, owner PIN, PIN rate limit, phone numbers never sent to the browser, cloud engine recorded in the audit log |
 | `tests/test_languages.py` | 20 | Credit, payment, sale and dues question in each of the nine non-Hinglish languages; complete reply templates; script helpers; replies, reports, trust reasons and reminders in the chosen language |
 | `frontend/src/assistant/intents.test.js` | 13 | Wake name (including Devanagari and false triggers), commands, voice-activity detector, WAV writer |
 | `frontend/src/offline.test.js` | 5 | Queue order, one item at a time, nothing lost while offline, single transcription, spoken-time label |
@@ -520,7 +545,10 @@ cd frontend && npm ci && npm test       # 31 front-end tests
   - Tap-to-talk records only while recording is visibly on.
   - Mitthu's microphone is closed until switched on, and its state is always shown.
   - Mitthu sends only speech segments for transcription. Transcripts not addressed to it are discarded unstored.
-- **Customer-facing pages escape all values.** A cancelled entry cannot be confirmed, and repeated confirmations are not double-logged.
+- **Customer-facing pages escape all values.** A cancelled entry cannot be confirmed, and repeated confirmations are not double-logged. They carry `noindex`, and links use random tokens (statements no longer use countable ids).
+- **Optional owner PIN** (`OWNER_PIN`): signed HttpOnly cookie, 5 tries per minute, and changing the PIN logs every device out. The customer's confirm link stays open.
+- **Phone numbers stay on the server.** WhatsApp links are built server-side; `/api/state` and `/api/report` no longer include phone numbers.
+- **Cloud AI sees the minimum.** See section 7: masked names and phones, no customer list, no balances. The edge tier keeps everything on the shop's machine.
 - **Abuse limits on a public URL:** per-IP transcription rate limit, audio size cap, text length cap, and a bound on unconfirmed drafts held in memory.
 - **No silent edits.** Entries are voided, never deleted, and every change is attributed in the audit log.
 - **Data residency.** Shop and customer data stay in the shop's own SQLite file. Obtain consent before storing real customer phone numbers.
@@ -578,14 +606,15 @@ cd frontend && npm ci && npm test       # 31 front-end tests
 - Recognition accuracy on code-mixed speech in a noisy shop, and Mitthu's false wake-up rate, have not yet been measured on real devices.
 - The eight beta languages have not been reviewed by native speakers, and their vocabularies cover the core entry words only.
 - Spoken replies depend on the voices installed on the device; the chooser shows when a language has none.
-- The prototype is single-shop with no authentication.
+- The prototype is single-shop; the optional owner PIN is a single shared PIN, not per-user accounts.
+- The AI tiers have been tested with mocked model replies; accuracy on real speech has not been measured yet.
 - Unconfirmed drafts are held in server memory and are lost on restart.
 - No pilot with a real shop has been run, so no impact is claimed.
 
 **Roadmap**
 1. Field measurement: 20-sentence accuracy test, 20 wake-ups, and 5 minutes of shop talk for false wake-ups.
 2. WebSocket streaming to Wispr Flow with short-lived client tokens, for lower latency.
-3. Authentication and multi-shop support.
+3. Per-user accounts and multi-shop support.
 4. Optional on-device speech fallback layered on top of the offline queue.
 5. Price-list scanning, GST-ready invoices, and customer voice-note orders on WhatsApp.
 

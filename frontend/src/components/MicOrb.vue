@@ -7,7 +7,7 @@ import { blobToWav16k } from '../audio.js'
 import { store, show, handleText, saveForLater } from '../store.js'
 import { isOfflineError } from '../offline.js'
 import Icon from './Icon.vue'
-import { meta, t } from '../i18n.js'
+import { i18n, meta, t } from '../i18n.js'
 
 const MAX_MS = 60000  // a recording stops by itself after a minute
 const phase = ref('idle')  // idle | rec | thinking
@@ -64,7 +64,7 @@ async function start() {
     let wav = null
     try {
       wav = await blobToWav16k(new Blob(chunks))
-      const r = await api('/api/transcribe', { audio: wav, languages: meta().wispr })
+      const r = await api('/api/transcribe', { audio: wav, languages: meta().wispr, lang: i18n.lang })
       await handleText(r.text)
     } catch (err) {
       // No internet: keep the recording on the phone; Wispr Flow writes it up when the net is back.

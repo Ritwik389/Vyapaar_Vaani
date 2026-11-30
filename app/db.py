@@ -1,6 +1,7 @@
 """SQLite storage, demo seed data and the audit log for VyapaarVaani."""
 import datetime as dt
 import os
+import secrets
 import sqlite3
 
 DB_PATH = os.getenv("DB_PATH", "data/vyapaarvaani.db")
@@ -23,6 +24,8 @@ CREATE TABLE IF NOT EXISTS audit(
   ref TEXT, detail TEXT);
 CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT);
 """
+# Columns added after the first release. init() adds them to an existing database file.
+MIGRATIONS = {"txns": [("lang", "TEXT DEFAULT 'hinglish'")], "customers": [("stmt_token", "TEXT")]}
 
 
 def now(offset_days=0):
@@ -42,17 +45,19 @@ def log(con, action, ref="", detail="", actor="owner"):
 
 
 def add_txn(con, kind, customer_id=None, item_id=None, qty=0, amount=0, mode="cash",
-            raw="", token=None, ts=None, confirmed=0, audit=True):
+            raw="", token=None, ts=None, confirmed=0, audit=True, lang="hinglish", note=""):
+    """lang: the language the customer's WhatsApp message and confirm page use.
+    note: extra audit detail, such as which engine understood the sentence."""
     cur = con.execute(
-        "INSERT INTO txns(ts,kind,customer_id,item_id,qty,amount,mode,raw,token,cust_confirmed)"
-        " VALUES(?,?,?,?,?,?,?,?,?,?)",
-        (ts or now(), kind, customer_id, item_id, qty, amount, mode, raw, token, confirmed))
+        "INSERT INTO txns(ts,kind,customer_id,item_id,qty,amount,mode,raw,token,cust_confirmed,lang)"
+        " VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+        (ts or now(), kind, customer_id, item_id, qty, amount, mode, raw, token, confirmed, lang))
     if item_id and kind in ("sale", "udhari"):
         con.execute("UPDATE items SET stock = stock - ? WHERE id=?", (qty, item_id))
     elif item_id and kind == "stock_in":
         con.execute("UPDATE items SET stock = stock + ? WHERE id=?", (qty, item_id))
     if audit:
-        log(con, "add_" + kind, cur.lastrowid, f"qty={qty} amount={amount} said='{raw}'")
+        log(con, "add_" + kind, cur.lastrowid, f"qty={qty} amount={amount} said='{raw}'{note}")
     return cur.lastrowid
 
 
@@ -79,10 +84,40 @@ def set_setting(con, key, value):
     con.execute("INSERT OR REPLACE INTO settings(k,v) VALUES(?,?)", (key, value))
 
 
+def migrate(con):
+    for table, cols in MIGRATIONS.items():
+        have = {r["name"] for r in con.execute(f"PRAGMA table_info({table})")}
+        for name, decl in cols:
+            if name not in have:
+                con.execute(f"ALTER TABLE {table} ADD COLUMN {name} {decl}")
+
+
+def new_token():
+    """An unguessable token for links that leave the shop (customer confirm page, statement)."""
+    return secrets.token_urlsafe(9)
+
+
+def ensure_stmt_tokens(con):
+    """Every customer gets a random statement link, so statements cannot be found by counting ids."""
+    for r in con.execute("SELECT id FROM customers WHERE stmt_token IS NULL OR stmt_token=''").fetchall():
+        con.execute("UPDATE customers SET stmt_token=? WHERE id=?", (new_token(), r["id"]))
+
+
+def secret(con):
+    """A random per-shop secret for signing the owner's login cookie, created once and kept in the DB."""
+    s = get_setting(con, "session_secret")
+    if not s:
+        s = secrets.token_hex(32)
+        set_setting(con, "session_secret", s)
+        con.commit()
+    return s
+
+
 def init():
     """Create tables and, on first run only, load a small demo shop."""
     con = connect()
     con.executescript(SCHEMA)
+    migrate(con)
     if con.execute("SELECT COUNT(*) FROM items").fetchone()[0] == 0:
         soon = (dt.date.today() + dt.timedelta(days=5)).isoformat()
         items = [
@@ -115,5 +150,6 @@ def init():
         for days, item, qty, amount in [(2, aloo, 6, 120), (1, maggi, 10, 140), (0, aloo, 4, 80)]:
             add_txn(con, "sale", item_id=item, qty=qty, amount=amount, ts=now(days),
                     raw="demo data", audit=False)
+    ensure_stmt_tokens(con)
     con.commit()
     con.close()

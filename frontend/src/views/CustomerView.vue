@@ -57,7 +57,7 @@ async function remind() {
 
     <div class="actions">
       <button class="btn wa" :disabled="!due" @click="remind"><Icon name="whatsapp" /> {{ t('cu_remind') }}</button>
-      <a class="btn ghost" :href="`/statement/${props.id}`" target="_blank" rel="noopener"><Icon name="doc" /> {{ t('cu_statement') }}</a>
+      <a class="btn ghost" :href="`${cust.statement}?lang=${i18n.lang}`" target="_blank" rel="noopener"><Icon name="doc" /> {{ t('cu_statement') }}</a>
     </div>
   </section>
 

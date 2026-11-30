@@ -62,7 +62,7 @@ async function onFrame(frame, rate) {
   busy = true; mitthu.phase = 'thinking'
   const wav = wavBase64(resampleTo16k(seg, rate)), spokenAt = new Date().toISOString()
   try {
-    const r = await api('/api/transcribe', { audio: wav, languages: meta().wispr })
+    const r = await api('/api/transcribe', { audio: wav, languages: meta().wispr, lang: i18n.lang })
     await heard(r.text)  // the transcript is used right here and never stored
   } catch (err) {
     if (isOfflineError(err)) {
@@ -98,7 +98,17 @@ function spokenName(id, label) {
 // Also used by the typed command box, so Mitthu works with no key and no microphone.
 export async function run(text) {
   const ctx = { customers: store.data.customers, draftPending: !!store.draftId, lang: i18n.lang }
-  const it = matchIntent(text, ctx)
+  let it = matchIntent(text, ctx)
+  // The word rules come first (instant, offline). Only what they miss goes to the server's AI, which can
+  // navigate, read or pass a question on, but never confirm or cancel an entry.
+  if (it.type === 'unknown' && navigator.onLine && store.status.nlu && (store.status.nlu.cloud || store.status.nlu.edge)) {
+    try { it = await api('/api/command', { text: String(text).trim(), lang: i18n.lang }) } catch { /* keep unknown */ }
+    if (it.type === 'confirm' || it.type === 'reject') it = { type: 'unknown' }
+  }
+  return dispatch(it)
+}
+
+async function dispatch(it) {
   switch (it.type) {
     case 'sleep': disarm(); return speak(ts('mt_sleeping'))
     case 'confirm': return confirm()

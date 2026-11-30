@@ -26,7 +26,7 @@ export async function loadStatus() { store.status = await api('/api/status') }
 const queue = createQueue(typeof indexedDB === 'undefined' ? memoryBackend() : idbBackend())
 const replayer = createReplayer({
   queue,
-  transcribe: wav => api('/api/transcribe', { audio: wav, languages: meta().wispr }).then(r => r.text || ''),
+  transcribe: wav => api('/api/transcribe', { audio: wav, languages: meta().wispr, lang: i18n.lang }).then(r => r.text || ''),
   show: item => {
     store.queueItem = { id: item.id, spokenAt: item.spokenAt, audio: item.wav || null, done: false }
     return handleText(item.text, item)
@@ -88,7 +88,7 @@ export async function handleText(text, queued = null) {
 export async function confirm() {
   if (!store.draftId) return
   try {
-    const r = await api('/api/commit', { draft_id: store.draftId })
+    const r = await api('/api/commit', { draft_id: store.draftId, lang: i18n.lang })
     store.draftId = null; store.warning = null
     tell('st_saved')
     store.after = r.wa_link ? { wa: r.wa_link, url: r.confirm_url } : null
@@ -110,6 +110,6 @@ export async function reject() {
 }
 
 export async function voidEntry(id) {
-  await api(`/api/void/${id}?reason=owner%20cancelled`, {})
+  await api(`/api/void/${id}?reason=owner%20cancelled&lang=${i18n.lang}`, {})
   await refresh()
 }
