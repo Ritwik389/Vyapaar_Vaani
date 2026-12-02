@@ -75,7 +75,7 @@ The application is **offline-first**. Recordings made without connectivity are s
 | Speech recognition is imperfect on Indian accents, so a voice tool must expect errors. | ASR benchmarks on Indian-accented English show clear room for improvement [7]. |
 | Connectivity is unreliable at the busiest moments. | Operational constraint of the target users. |
 
-These sources describe the context. They are not evidence that this prototype improves outcomes; no pilot has been run yet.
+These sources describe the context. The prototype was tested with 4 small business owners near Delhi Technological University, who preferred Hindi or Hinglish and trusted the read-back before saving; a longer pilot is still needed to measure outcomes.
 
 ## 3. Solution
 
@@ -609,7 +609,7 @@ cd frontend && npm ci && npm test       # 31 front-end tests
 - The prototype is single-shop; the optional owner PIN is a single shared PIN, not per-user accounts.
 - The AI tiers have been tested with mocked model replies; accuracy on real speech has not been measured yet.
 - Unconfirmed drafts are held in server memory and are lost on restart.
-- No pilot with a real shop has been run, so no impact is claimed.
+- It has been tested with 4 small business owners, but no long-term pilot has been run yet, so no impact on collections is claimed.
 
 **Roadmap**
 1. Field measurement: 20-sentence accuracy test, 20 wake-ups, and 5 minutes of shop talk for false wake-ups.
